@@ -211,6 +211,18 @@ internal static class RoundTripValidator
         if (!string.Equals(textA, textB, StringComparison.Ordinal))
             Difference("text/logic content differs");
 
+        var commentsA = a.Nodes().OfType<XComment>().Select(n => n.Value).ToArray();
+        var commentsB = b.Nodes().OfType<XComment>().Select(n => n.Value).ToArray();
+        if (!commentsA.SequenceEqual(commentsB, StringComparer.Ordinal))
+            Difference("XML comments or documentation differ");
+
+        var instructionsA = a.Nodes().OfType<XProcessingInstruction>()
+            .Select(n => n.Target + ":" + n.Data).ToArray();
+        var instructionsB = b.Nodes().OfType<XProcessingInstruction>()
+            .Select(n => n.Target + ":" + n.Data).ToArray();
+        if (!instructionsA.SequenceEqual(instructionsB, StringComparer.Ordinal))
+            Difference("XML processing instructions differ");
+
         var childrenA = a.Elements().ToArray();
         var childrenB = b.Elements().ToArray();
         if (childrenA.Length != childrenB.Length)
