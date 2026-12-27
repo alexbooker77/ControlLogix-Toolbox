@@ -9,6 +9,8 @@ on:
       - 'src/L5xploderLib/**'
       - 'installer/**'
       - '.github/workflows/build-logix-toolbox-installer.yml'
+      - '.github/workflows/publish-beta.yml'
+      - '.github/workflows/promote-beta-to-stable.yml'
 
 permissions:
   contents: read
@@ -55,6 +57,14 @@ jobs:
         run: |
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DSourceDir=${{ github.workspace }}\dist" "installer\LogixToolbox.iss"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Compile separate Beta installer definition
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DSourceDir=${{ github.workspace }}\dist" "/DChannel=beta" "/DAppVersion=0.5.0-beta.0" "installer\LogixToolbox.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path dist/installer/LogixToolbox-Beta-Setup-win-x64.exe)) {
+            throw "Beta installer was not generated."
+          }
       - name: Upload installer for download
         uses: actions/upload-artifact@v4
         with:
