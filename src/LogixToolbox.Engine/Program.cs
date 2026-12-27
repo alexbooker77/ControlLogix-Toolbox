@@ -1,10 +1,14 @@
 using L5xploderLib;
 using L5xploderLib.Services;
+using LogixToolbox.Engine;
+
+if (args.Length == 4 && args[0] == "validate")
+    return RoundTripValidator.Run(args[1], args[2], args[3]);
 
 bool allowLegacyDependencies = args.Length == 4 && args[0] == "explode" && args[3] == "--allow-missing-dependencies";
 if ((args.Length != 3 && !allowLegacyDependencies) || (args[0] != "explode" && args[0] != "implode"))
 {
-    Console.Error.WriteLine("Usage: LogixToolbox.Engine explode <source.L5X> <new-folder> | implode <exploded-folder> <new.L5X>");
+    Console.Error.WriteLine("Usage: LogixToolbox.Engine explode <source.L5X> <new-folder> | implode <exploded-folder> <new.L5X> | validate <original.L5X> <exploded-folder> <new-report.txt>");
     return 2;
 }
 
