@@ -17,6 +17,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Title = "Logix Toolbox " + UpdateChannel.DisplayName;
+        UpdateStatusText.Text = UpdateChannel.DisplayName + " · " + UpdateChannel.ReleaseTag;
         UpdateSdkStatus();
         ContentRendered += async (_, _) => await CheckForUpdatesCoreAsync(showNoUpdate: false);
     }
@@ -82,22 +84,22 @@ public partial class MainWindow : Window
             var update = await ReleaseUpdater.FindUpdateAsync();
             if (update is null)
             {
-                UpdateStatusText.Text = "Up to date (v" + ReleaseUpdater.InstalledVersion.ToString(3) + ")";
+                UpdateStatusText.Text = UpdateChannel.DisplayName + " · " + ReleaseUpdater.InstalledTag + " (up to date)";
                 if (showNoUpdate)
-                    System.Windows.MessageBox.Show("You're running the latest published Logix Toolbox release.",
+                    System.Windows.MessageBox.Show("You're running the latest published Logix Toolbox " + UpdateChannel.DisplayName + " release.",
                         "No update available", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
 
-            UpdateStatusText.Text = "Version " + update.Tag + " is available";
+            UpdateStatusText.Text = UpdateChannel.DisplayName + " update " + update.Tag + " available";
             if (_running) return;
             var decision = System.Windows.MessageBox.Show(
-                "Logix Toolbox " + update.Tag + " is available.\n\n" +
+                "Logix Toolbox " + UpdateChannel.DisplayName + " " + update.Tag + " is available.\n\n" +
                 "Download the installer from the official GitHub Release, verify its SHA-256 checksum, " +
                 "then run the installer?\n\n" +
                 "The app will close after the installer starts. " +
                 "Your existing Rockwell SDK installation and local integration worker will not be deliberately removed.",
-                "Update Logix Toolbox", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+                "Update Logix Toolbox " + UpdateChannel.DisplayName, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
             if (decision != MessageBoxResult.Yes) return;
 
             UpdateStatusText.Text = "Downloading and verifying update...";
@@ -173,6 +175,8 @@ public partial class MainWindow : Window
             start.ArgumentList.Add("RemoteSigned");
             start.ArgumentList.Add("-File");
             start.ArgumentList.Add(SdkSetupScript);
+            start.ArgumentList.Add("-Channel");
+            start.ArgumentList.Add(UpdateChannel.Name);
             Process.Start(start);
             SdkStatusText.Text = "SDK setup window launched. When setup completes, restart Logix Toolbox.";
         }
@@ -185,7 +189,7 @@ public partial class MainWindow : Window
 
     private static string SdkWorkerPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "LogixToolbox", "SdkWorker", "LogixToolbox.SdkWorker.exe");
+            UpdateChannel.SdkWorkerSubfolder, "SdkWorker", "LogixToolbox.SdkWorker.exe");
 
     private void UpdateSdkStatus()
     {
