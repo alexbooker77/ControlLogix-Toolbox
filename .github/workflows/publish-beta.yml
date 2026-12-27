@@ -52,6 +52,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet publish src/LogixToolbox.Desktop/LogixToolbox.Desktop.csproj -c Release -r win-x64 --self-contained true --no-restore -p:Version=$env:BETA_VERSION -p:PublishSingleFile=true -p:PublishTrimmed=false -o dist/app
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Smoke test PLC backup organizer
+        shell: pwsh
+        run: |
+          & ./scripts/Test-BackupOrganizer.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Include optional local SDK worker source
         shell: pwsh
         run: |
