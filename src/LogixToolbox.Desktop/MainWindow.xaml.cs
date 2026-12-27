@@ -524,7 +524,7 @@ public partial class MainWindow : Window
                 ? (IsValidate ? "L5X XML round-trip MATCH. Studio 5000 and ACD checks not run." :
                     verifyAfterBuild ? "Build + verification completed." : "Completed successfully.")
                 : result == 3 && (IsValidate || verifyAfterBuild) ? "Verification found L5X differences — review the report." : $"Operation failed (exit code {result}).");
-            StatusText.Text = result == 0 ? (IsValidate ? "L5X match — review report" : "Completed") :
+            StatusText.Text = result == 0 ? (IsValidate || verifyAfterBuild ? "L5X match — review report" : "Completed") :
                 result == 3 && (IsValidate || verifyAfterBuild) ? "Differences found" : "Failed";
         }
         catch (Exception ex)
