@@ -164,10 +164,12 @@ internal static class RoundTripValidator
         }
         finally
         {
-            if (existingRebuiltL5x is not null) return;
-            try { Directory.Delete(tempFolder, recursive: true); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            if (existingRebuiltL5x is null)
+            {
+                try { Directory.Delete(tempFolder, recursive: true); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
         }
     }
 
