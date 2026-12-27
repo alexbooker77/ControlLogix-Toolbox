@@ -1,3 +1,26 @@
+## Stable and Beta release channels
+
+Logix Toolbox now has two independent Windows installer channels:
+
+- **Stable**: The official tested build intended for other engineers. Installer `LogixToolbox-Setup-win-x64.exe`, existing installation and shortcuts preserved. Its updater only checks the latest non-prerelease GitHub release.
+- **Beta**: For experimenting with new features on an engineering workstation. Installer `LogixToolbox-Beta-Setup-win-x64.exe`, separate AppId, installation folder, shortcuts, and optional locally compiled Rockwell SDK worker. Its updater scans only releases with `vMAJOR.MINOR.PATCH-beta.NUMBER` tags and the Beta installer asset.
+- Both channels download only from this project's official GitHub Releases and require a matching SHA-256 checksum before opening an installer. **Neither channel silently switches to the other.** They can be installed side by side.
+- A standard L5X engine needs no separately installed Rockwell SDK. For ACD conversion, each channel's optional worker must be configured separately on the licensed PC. Beta worker configuration does not intentionally replace the Stable worker.
+
+### Releasing a Beta
+
+Develop and review changes via pull requests into the `beta` branch. A push to `beta` automatically runs the `Build and publish Beta` workflow. On a successful Windows compile and installer build, the workflow publishes a GitHub **prerelease**, tagged `v0.5.0-beta.<run number>`, including `LogixToolbox-Beta-Setup-win-x64.exe` and `SHA256SUMS.txt`. Existing Beta installs discover the newly published prerelease and offer to install it. The Stable release is unchanged.
+
+The `v0.5.0` prefix is the next candidate Stable version. When beginning a later candidate, update that prefix in the Beta workflow, retaining the run-number suffix for unique increasing prerelease tags.
+
+### Promoting a tested Beta to Stable
+
+There is **no automatic Stable release on merge or Beta publish**. When a specific Beta has been tested and approved, a maintainer manually opens **GitHub → Actions → Promote tested Beta to Stable → Run workflow** on `main`. Enter the tested Beta tag (e.g. `v0.5.0-beta.12`), the matching Stable version (e.g. `0.5.0`) and the exact confirmation `PROMOTE`.
+
+The workflow checks that the referenced tag is an existing GitHub prerelease with its installer and checksum, checks the version, checks out **that precise Beta source revision**, rebuilds the Stable application/installer using the existing Stable identity, then creates `v0.5.0` as the next official release. Configure the GitHub Actions `stable-release` environment with required reviewers in repository Settings if a second person's approval is desired. Without configured environment protection, the typed confirmation and manual workflow dispatch are the approval gate.
+
+The former general installer CI workflow no longer has a publish-release option, preventing it from bypassing the promotion process. The pre-existing 0.4.1 Stable remains available until its successor is explicitly approved.
+
 # Logix Toolbox — desktop and optional Rockwell SDK integration
 
 Logix Toolbox is a Windows desktop application that extracts and rebuilds L5X files. ACD to L5X export is available through an **optional, locally built SDK worker**.
