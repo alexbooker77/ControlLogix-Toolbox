@@ -1,0 +1,41 @@
+name: Publish Logix Toolbox v0.4.1 optional verification
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-v0.4.1-optional-validation.yml'
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish CI-verified v0.4.1 Windows installer
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          VERSION: v0.4.1
+          TEST_RUN: '52121781514'
+        run: |
+          set -euo pipefail
+          if gh release view "$VERSION" --repo "$REPO" >/dev/null 2>&1; then
+            echo "Release already exists; skipping."
+            exit 0
+          fi
+          conclusion="$(gh run view "$TEST_RUN" --repo "$REPO" --json conclusion --jq '.conclusion')"
+          test "$conclusion" = success || { echo "Windows installer build failed: $conclusion"; exit 1; }
+          mkdir -p dist
+          gh run download "$TEST_RUN" --repo "$REPO" --name LogixToolbox-Setup-win-x64 --dir dist
+          test -s dist/LogixToolbox-Setup-win-x64.exe
+          (cd dist && sha256sum LogixToolbox-Setup-win-x64.exe > SHA256SUMS.txt)
+          gh release create "$VERSION" dist/LogixToolbox-Setup-win-x64.exe dist/SHA256SUMS.txt \
+            --repo "$REPO" \
+            --target "$GITHUB_SHA" \
+            --title "Logix Toolbox v0.4.1 - Optional verification benchmark" \
+            --notes "Windows x64 test release. In Build L5X ← folder, a new unchecked-by-default Verify rebuilt L5X against original (benchmark) checkbox allows users to rebuild with or without a validation comparison. With verification enabled, select the original L5X export; Logix Toolbox rebuilds once, then compares the actual rebuilt output against the original and creates a timestamped .txt verification report. Operation log shows rebuild elapsed time, optional verification elapsed time, and total time so users can compare overhead. Without verification it only measures rebuild time. This is a strict exported-L5X XML comparison; it does NOT verify ACD reconstruction, Studio 5000 project checks, controller firmware, protected logic internals or runtime behavior. Installer unsigned; retain a separate engineering validation process before using controller changes." \
+            --latest
