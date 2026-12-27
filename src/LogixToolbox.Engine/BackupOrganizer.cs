@@ -98,6 +98,9 @@ internal static class BackupOrganizer
         source = Path.GetFullPath(source);
         destinationRoot = Path.GetFullPath(destinationRoot);
         var siteFolder = SafeName(site);
+        if (new[] { "CON", "PRN", "AUX", "NUL", "COM1", "LPT1" }
+            .Contains(siteFolder, StringComparer.OrdinalIgnoreCase))
+            throw new InvalidOperationException("This site name is reserved by Windows; choose another name.");
         if (!Directory.Exists(destinationRoot)) throw new DirectoryNotFoundException("Choose an existing output parent folder.");
         if (!Directory.Exists(source) && !File.Exists(source))
             throw new FileNotFoundException("Select a source folder, PLC file or ZIP backup.");
@@ -184,7 +187,7 @@ internal static class BackupOrganizer
             Directory.CreateDirectory(reportDir);
             var stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss_fff");
             var csvPath = Path.Combine(reportDir, "Inventory_" + stamp + ".csv");
-            var mdPath = Path.Combine(reportDir, "Organization_" + stamp + ".md");
+            var mdPath = Path.Combine(reportDir, "Organization_" + stamp + ".txt");
             var lines = new List<string>
             {
                 "Site,Source,PLC,Confidence,Identification Evidence,Proposed Date,Date Evidence,SHA256,Bytes,Proposed Relative Destination"
