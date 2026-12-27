@@ -12,6 +12,7 @@ public partial class MainWindow : Window
     private Process? _process;
     private bool _running;
     private bool _checkingUpdates;
+    private string? _lastValidationReport;
 
     public MainWindow()
     {
@@ -24,6 +25,40 @@ public partial class MainWindow : Window
     {
         if (!string.IsNullOrWhiteSpace(LogBox.Text))
             System.Windows.Clipboard.SetText(LogBox.Text);
+    }
+
+    private void OpenReport(object sender, RoutedEventArgs e)
+    {
+        if (_lastValidationReport is null || !File.Exists(_lastValidationReport)) return;
+        try
+        {
+            Process.Start(new ProcessStartInfo(_lastValidationReport) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show("Could not open validation report: " + ex.Message,
+                "Open report", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void BrowseReport(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Filter = "Text report (*.txt)|*.txt",
+            DefaultExt = ".txt",
+            AddExtension = true,
+            OverwritePrompt = true
+        };
+        if (dialog.ShowDialog() == true) ReportPath.Text = dialog.FileName;
+    }
+
+    private static string SuggestedReportPath(string originalL5x)
+    {
+        var folder = Path.GetDirectoryName(originalL5x);
+        if (string.IsNullOrWhiteSpace(folder)) folder = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        return Path.Combine(folder, Path.GetFileNameWithoutExtension(originalL5x) +
+            "_validation_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".txt");
     }
 
     private void ShowPrerequisites(object sender, RoutedEventArgs e)
@@ -93,6 +128,7 @@ public partial class MainWindow : Window
     private bool IsExplode => OperationBox.SelectedIndex == 0;
     private bool IsImplode => OperationBox.SelectedIndex == 1;
     private bool IsAcdToL5x => OperationBox.SelectedIndex == 2;
+    private bool IsValidate => OperationBox.SelectedIndex == 3;
 
     private static string SdkSetupScript =>
         Path.Combine(AppContext.BaseDirectory, "sdk-setup", "Install-LocalSdkWorker.ps1");
@@ -164,19 +200,26 @@ public partial class MainWindow : Window
     {
         if (InputLabel is null || OutputLabel is null || OperationHint is null
             || CompatibilityCheck is null || SdkStatusText is null || SdkSetupPanel is null) return;
-        InputLabel.Text = IsExplode ? "Source L5X file" : IsImplode ? "Source exploded folder" : "Source ACD project";
-        OutputLabel.Text = IsExplode ? "New destination folder" : IsAcdToL5x ? "Output folder (L5X named after source ACD)" : "New destination L5X file";
-        OperationHint.Text = IsExplode
-            ? "Break an L5X export into Git-friendly files. Compatibility bypass requires explicit confirmation."
-            : IsImplode
-                ? "Reassemble a previously extracted folder into an L5X file."
-                : "Export ACD via the locally installed Rockwell SDK. Older v20-v30 projects may need an explicit upgrade of a COPY to v31+.";
+        InputLabel.Text = IsExplode || IsValidate ? "Original L5X file" :
+            IsImplode ? "Source exploded folder" : "Source ACD project";
+        OutputLabel.Text = IsValidate ? "Exploded project folder to validate" :
+            IsExplode ? "New destination folder" :
+            IsAcdToL5x ? "Output folder (L5X named after source ACD)" : "New destination L5X file";
+        OperationHint.Text = IsValidate
+            ? "Rebuild L5X in a temporary folder and compare all exported XML structure and content against the original. ACD/Studio 5000 verification remains separate."
+            : IsExplode
+                ? "Break an L5X export into Git-friendly files. Compatibility bypass requires explicit confirmation."
+                : IsImplode
+                    ? "Reassemble a previously extracted folder into an L5X file."
+                    : "Export ACD via the locally installed Rockwell SDK. Older v20-v30 projects may need an explicit upgrade of a COPY to v31+.";
         CompatibilityCheck.Visibility = IsExplode ? Visibility.Visible : Visibility.Collapsed;
         CompatibilityCheck.IsChecked = false;
         SdkSetupPanel.Visibility = IsAcdToL5x ? Visibility.Visible : Visibility.Collapsed;
+        ValidationReportPanel.Visibility = IsValidate ? Visibility.Visible : Visibility.Collapsed;
         UpdateSdkStatus();
         InputPath.Text = "";
         OutputPath.Text = "";
+        ReportPath.Text = "";
     }
 
     private void BrowseInput(object sender, RoutedEventArgs e)
@@ -202,13 +245,14 @@ public partial class MainWindow : Window
             OutputPath.Text = IsExplode
                 ? Path.Combine(Path.GetDirectoryName(dialog.FileName)!,
                     Path.GetFileNameWithoutExtension(dialog.FileName) + "_exploded")
-                : Path.GetDirectoryName(dialog.FileName)!;
+                : IsValidate ? "" : Path.GetDirectoryName(dialog.FileName)!;
+            if (IsValidate) ReportPath.Text = SuggestedReportPath(dialog.FileName);
         }
     }
 
     private void BrowseOutput(object sender, RoutedEventArgs e)
     {
-        if (IsExplode || IsAcdToL5x)
+        if (IsExplode || IsAcdToL5x || IsValidate)
         {
             using var dialog = new Forms.FolderBrowserDialog();
             if (Directory.Exists(OutputPath.Text)) dialog.SelectedPath = OutputPath.Text;
@@ -252,6 +296,7 @@ public partial class MainWindow : Window
         CancelButton.IsEnabled = running;
         OperationBox.IsEnabled = !running;
         CompatibilityCheck.IsEnabled = !running;
+        OpenReportButton.IsEnabled = !running && _lastValidationReport is not null && File.Exists(_lastValidationReport);
         if (running) StatusText.Text = "Working…";
     }
 
@@ -282,6 +327,21 @@ public partial class MainWindow : Window
                     throw new InvalidOperationException("Destination file must have an .L5X extension.");
                 if (File.Exists(output) || Directory.Exists(output))
                     throw new InvalidOperationException("The destination already exists. Choose a new output filename.");
+            }
+            else if (IsValidate)
+            {
+                if (!File.Exists(input) || !Path.GetExtension(input).Equals(".L5X", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Choose the original exported .L5X file.");
+                if (!Directory.Exists(output) ||
+                    !File.Exists(Path.Combine(output, "RSLogix5000Content", "export-options.yaml")))
+                    throw new InvalidOperationException("Choose the exploded project folder, including RSLogix5000Content/export-options.yaml.");
+                var report = Path.GetFullPath(ReportPath.Text.Trim().Trim('"'));
+                if (!report.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("The validation report must be a .txt file.");
+                if (File.Exists(report) || Directory.Exists(report))
+                    throw new InvalidOperationException("The report already exists. Choose a new filename.");
+                if (!Directory.Exists(Path.GetDirectoryName(report)))
+                    throw new InvalidOperationException("Choose an existing report output folder.");
             }
             else if (IsAcdToL5x)
             {
@@ -331,15 +391,22 @@ public partial class MainWindow : Window
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
-        start.ArgumentList.Add(IsAcdToL5x ? "acd2l5x" : IsExplode ? "explode" : "implode");
+        start.ArgumentList.Add(IsAcdToL5x ? "acd2l5x" : IsValidate ? "validate" : IsExplode ? "explode" : "implode");
         start.ArgumentList.Add(input);
         start.ArgumentList.Add(output);
+        if (IsValidate) start.ArgumentList.Add(Path.GetFullPath(ReportPath.Text.Trim().Trim('"')));
         if (IsExplode && CompatibilityCheck.IsChecked == true)
             start.ArgumentList.Add("--allow-missing-dependencies");
 
         LogBox.Clear();
+        if (IsValidate)
+        {
+            _lastValidationReport = Path.GetFullPath(ReportPath.Text.Trim().Trim('"'));
+            OpenReportButton.IsEnabled = false;
+            Log("Validation report: " + _lastValidationReport);
+        }
         if (IsAcdToL5x) Log("Export file: " + output);
-        Log("Starting " + (IsExplode ? "extract" : IsImplode ? "build" : "ACD to L5X SDK conversion") + "...");
+        Log("Starting " + (IsValidate ? "L5X round-trip validation" : IsExplode ? "extract" : IsImplode ? "build" : "ACD to L5X SDK conversion") + "...");
         SetRunning(true);
         bool dependencyError = false;
         bool conversionSucceeded = false;
@@ -365,8 +432,11 @@ public partial class MainWindow : Window
             await Task.WhenAll(stdout, stderr, process.WaitForExitAsync());
             var result = process.ExitCode;
             conversionSucceeded = result == 0;
-            Log(result == 0 ? "Completed successfully." : $"Operation failed (exit code {result}).");
-            StatusText.Text = result == 0 ? "Completed" : "Failed";
+            Log(result == 0
+                ? (IsValidate ? "L5X XML round-trip MATCH. Studio 5000 and ACD checks not run." : "Completed successfully.")
+                : result == 3 && IsValidate ? "Validation found L5X differences — review the report." : $"Operation failed (exit code {result}).");
+            StatusText.Text = result == 0 ? (IsValidate ? "L5X match — review report" : "Completed") :
+                result == 3 && IsValidate ? "Differences found" : "Failed";
         }
         catch (Exception ex)
         {
