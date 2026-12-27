@@ -2,18 +2,37 @@
   #error "Pass /DSourceDir=<absolute path to dist> to ISCC."
 #endif
 
-#define AppVersion "0.4.1"
+#ifndef AppVersion
+  #define AppVersion "0.4.1"
+#endif
+#ifndef Channel
+  #define Channel "stable"
+#endif
+
+#if Channel == "beta"
+  #define ChannelAppId "{{C3F48A17-6E2B-46DE-94E2-3A14C46EF7A1}"
+  #define ChannelAppName "Logix Toolbox Beta"
+  #define ChannelFolder "Logix Toolbox Beta"
+  #define ChannelWorkerFolder "LogixToolbox-Beta"
+  #define ChannelInstaller "LogixToolbox-Beta-Setup-win-x64"
+#else
+  #define ChannelAppId "{{A2D4D98C-9E09-493A-81FB-6E11FBB51F52}"
+  #define ChannelAppName "Logix Toolbox"
+  #define ChannelFolder "Logix Toolbox"
+  #define ChannelWorkerFolder "LogixToolbox"
+  #define ChannelInstaller "LogixToolbox-Setup-win-x64"
+#endif
 
 [Setup]
-AppId={{A2D4D98C-9E09-493A-81FB-6E11FBB51F52}
-AppName=Logix Toolbox
+AppId={#ChannelAppId}
+AppName={#ChannelAppName}
 AppVersion={#AppVersion}
 AppPublisher=Logix Toolbox contributors
-DefaultDirName={localappdata}\Programs\Logix Toolbox
-DefaultGroupName=Logix Toolbox
+DefaultDirName={localappdata}\Programs\{#ChannelFolder}
+DefaultGroupName={#ChannelAppName}
 UninstallDisplayIcon={app}\LogixToolbox.exe
 OutputDir={#SourceDir}\installer
-OutputBaseFilename=LogixToolbox-Setup-win-x64
+OutputBaseFilename={#ChannelInstaller}
 Compression=lzma2
 SolidCompression=yes
 PrivilegesRequired=lowest
@@ -28,8 +47,8 @@ RestartApplications=yes
 Source: "{#SourceDir}\app\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\Logix Toolbox"; Filename: "{app}\LogixToolbox.exe"
-Name: "{autodesktop}\Logix Toolbox"; Filename: "{app}\LogixToolbox.exe"; Tasks: desktopicon
+Name: "{autoprograms}\{#ChannelAppName}"; Filename: "{app}\LogixToolbox.exe"
+Name: "{autodesktop}\{#ChannelAppName}"; Filename: "{app}\LogixToolbox.exe"; Tasks: desktopicon
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"
@@ -73,7 +92,7 @@ begin
   PackagesFound := FindFirst('C:\Users\Public\Documents\Studio 5000\Logix Designer SDK\dotnet\RockwellAutomation.LogixDesigner.CSClient.*.nupkg', RockwellFind);
   if PackagesFound then
     FindClose(RockwellFind);
-  WorkerFound := FileExists(ExpandConstant('{localappdata}\LogixToolbox\SdkWorker\LogixToolbox.SdkWorker.exe'));
+  WorkerFound := FileExists(ExpandConstant('{localappdata}\{#ChannelWorkerFolder}\SdkWorker\LogixToolbox.SdkWorker.exe'));
 
   PrereqPage := CreateCustomPage(wpWelcome, 'Prerequisite checks',
     'We checked the optional Rockwell SDK components on this PC.');

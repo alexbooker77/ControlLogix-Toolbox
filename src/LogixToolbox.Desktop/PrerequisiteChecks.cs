@@ -11,7 +11,7 @@ internal static class PrerequisiteChecks
 
     private static readonly string Worker =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "LogixToolbox", "SdkWorker", "LogixToolbox.SdkWorker.exe");
+            UpdateChannel.SdkWorkerSubfolder, "SdkWorker", "LogixToolbox.SdkWorker.exe");
 
     private static IEnumerable<string> InstalledDotNetSdkVersions()
     {

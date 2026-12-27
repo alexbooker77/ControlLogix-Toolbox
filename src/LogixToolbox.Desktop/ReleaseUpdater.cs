@@ -1,25 +1,28 @@
 using System.Diagnostics;
 using System.IO;
-using System.Net;
 using System.Net.Http;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace LogixToolbox.Desktop;
 
-// Only use the official releases for this exact GitHub repository.
-// The installer must have a SHA-256 digest in the release's SHA256SUMS.txt asset.
+// Stable reads only public stable releases. Beta reads only vX.Y.Z-beta.N
+// prereleases. Never switch channels automatically.
 internal static class ReleaseUpdater
 {
     private const string Repository = "alexbooker77/ra-logix-designer-vcs-custom-tools";
-    private const string SetupName = "LogixToolbox-Setup-win-x64.exe";
     private const string ChecksumName = "SHA256SUMS.txt";
     private const long MaximumInstallerSize = 250L * 1024 * 1024;
-    private static readonly Uri LatestReleaseUri =
+    private static string SetupName => UpdateChannel.IsBeta
+        ? "LogixToolbox-Beta-Setup-win-x64.exe" : "LogixToolbox-Setup-win-x64.exe";
+    private static readonly Uri StableUri =
         new("https://api.github.com/repos/" + Repository + "/releases/latest");
+    private static readonly Uri BetaUri =
+        new("https://api.github.com/repos/" + Repository + "/releases?per_page=100");
 
-    public sealed record UpdateInfo(Version Version, string Tag, Uri InstallerUrl, Uri ChecksumUrl);
+    public sealed record UpdateInfo(string Tag, Uri InstallerUrl, Uri ChecksumUrl);
 
     private static HttpClient CreateClient()
     {
@@ -29,24 +32,49 @@ internal static class ReleaseUpdater
         return client;
     }
 
-    public static Version InstalledVersion =>
-        Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0);
+    public static string InstalledTag => UpdateChannel.ReleaseTag;
 
-    public static async Task<UpdateInfo?> FindUpdateAsync(CancellationToken token = default)
+    private static bool TryBetaVersion(string tag, out Version core, out int sequence)
     {
-        using var client = CreateClient();
-        using var response = await client.GetAsync(LatestReleaseUri, token);
-        response.EnsureSuccessStatusCode();
-        using var json = JsonDocument.Parse(await response.Content.ReadAsStreamAsync(token));
-        var root = json.RootElement;
-        if (root.GetProperty("draft").GetBoolean() || root.GetProperty("prerelease").GetBoolean())
-            return null;
+        core = new Version(0, 0, 0);
+        sequence = 0;
+        var m = Regex.Match(tag, @"^v(\d+)\.(\d+)\.(\d+)-beta\.(\d+)$",
+            RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+        if (!m.Success) return false;
+        if (!Version.TryParse(m.Groups[1].Value + "." + m.Groups[2].Value + "." +
+                m.Groups[3].Value, out var parsed) || parsed is null ||
+            !int.TryParse(m.Groups[4].Value, out sequence)) return false;
+        core = parsed;
+        return true;
+    }
+
+    private static bool IsNewer(string candidateTag, string currentTag)
+    {
+        if (UpdateChannel.IsBeta)
+        {
+            if (!TryBetaVersion(candidateTag, out var candidate, out var candidateSeq))
+                return false;
+            if (!TryBetaVersion(currentTag, out var current, out var currentSeq))
+                return true;
+            var comparison = candidate.CompareTo(current);
+            return comparison > 0 || (comparison == 0 && candidateSeq > currentSeq);
+        }
+
+        if (!Regex.IsMatch(candidateTag, @"^v\d+\.\d+\.\d+$"))
+            return false;
+        if (!Version.TryParse(candidateTag[1..], out var candidateStable)) return false;
+        if (!Version.TryParse(currentTag.TrimStart('v'), out var currentStable))
+            currentStable = Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0, 0);
+        return candidateStable > currentStable;
+    }
+
+    private static UpdateInfo? ReadRelease(JsonElement root)
+    {
+        if (root.GetProperty("draft").GetBoolean()) return null;
+        if (root.GetProperty("prerelease").GetBoolean() != UpdateChannel.IsBeta) return null;
 
         var tag = root.GetProperty("tag_name").GetString() ?? "";
-        if (!tag.StartsWith("v", StringComparison.Ordinal) ||
-            !Version.TryParse(tag[1..], out var version) || version is null ||
-            version <= InstalledVersion)
-            return null;
+        if (!IsNewer(tag, InstalledTag)) return null;
 
         Uri? installer = null;
         Uri? checksum = null;
@@ -55,26 +83,52 @@ internal static class ReleaseUpdater
             var name = asset.GetProperty("name").GetString();
             var raw = asset.GetProperty("browser_download_url").GetString();
             if (!Uri.TryCreate(raw, UriKind.Absolute, out var uri) ||
-                uri.Scheme != Uri.UriSchemeHttps || uri.Host != "github.com")
-                continue;
-
+                uri.Scheme != Uri.UriSchemeHttps || uri.Host != "github.com") continue;
             var expected = "/" + Repository + "/releases/download/" + tag + "/" + name;
-            if (!string.Equals(uri.AbsolutePath, expected, StringComparison.Ordinal))
-                continue;
+            if (!string.Equals(uri.AbsolutePath, expected, StringComparison.Ordinal)) continue;
             if (name == SetupName) installer = uri;
             if (name == ChecksumName) checksum = uri;
         }
-        if (installer is null || checksum is null)
-            throw new InvalidOperationException("The newest GitHub release lacks a verified Windows installer or checksum.");
+        return installer is not null && checksum is not null
+            ? new UpdateInfo(tag, installer, checksum) : null;
+    }
 
-        return new UpdateInfo(version, tag, installer, checksum);
+    public static async Task<UpdateInfo?> FindUpdateAsync(CancellationToken token = default)
+    {
+        using var client = CreateClient();
+        using var response = await client.GetAsync(UpdateChannel.IsBeta ? BetaUri : StableUri, token);
+        response.EnsureSuccessStatusCode();
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStreamAsync(token));
+
+        if (!UpdateChannel.IsBeta)
+            return ReadRelease(json.RootElement);
+
+        // The GitHub API orders releases by creation date, not by prerelease
+        // sequence. Always select the numerically highest eligible beta.
+        UpdateInfo? best = null;
+        Version bestCore = new(0, 0, 0);
+        var bestSeq = -1;
+        foreach (var item in json.RootElement.EnumerateArray())
+        {
+            var release = ReadRelease(item);
+            if (release is null ||
+                !TryBetaVersion(release.Tag, out var core, out var seq)) continue;
+            var cmp = core.CompareTo(bestCore);
+            if (best is null || cmp > 0 || (cmp == 0 && seq > bestSeq))
+            {
+                best = release;
+                bestCore = core;
+                bestSeq = seq;
+            }
+        }
+        return best;
     }
 
     public static async Task<string> DownloadVerifiedInstallerAsync(
         UpdateInfo update, CancellationToken token = default)
     {
-        // Stage in a unique private temp directory; never overwrite app files directly.
-        var directory = Path.Combine(Path.GetTempPath(), "LogixToolbox-Update-" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Combine(Path.GetTempPath(), "LogixToolbox-" +
+            UpdateChannel.DisplayName + "-Update-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         var destination = Path.Combine(directory, SetupName);
         try
@@ -87,40 +141,42 @@ internal static class ReleaseUpdater
                 var parts = line.Trim().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
                 if (parts.Length >= 2 &&
                     parts[1].TrimStart('*') == SetupName &&
-                    parts[0].Length == 64 &&
-                    parts[0].All(Uri.IsHexDigit))
+                    parts[0].Length == 64 && parts[0].All(Uri.IsHexDigit))
                 {
                     expectedHash = parts[0].ToLowerInvariant();
                     break;
                 }
             }
             if (expectedHash is null)
-                throw new InvalidOperationException("Installer SHA-256 checksum was not present or was malformed.");
+                throw new InvalidOperationException("Installer SHA-256 checksum is missing or malformed.");
 
-            using var response = await client.GetAsync(update.InstallerUrl, HttpCompletionOption.ResponseHeadersRead, token);
+            using var response = await client.GetAsync(update.InstallerUrl,
+                HttpCompletionOption.ResponseHeadersRead, token);
             response.EnsureSuccessStatusCode();
             if (response.Content.Headers.ContentLength is > MaximumInstallerSize)
-                throw new InvalidOperationException("Installer exceeds the maximum permitted update size.");
+                throw new InvalidOperationException("Installer exceeds the permitted maximum size.");
 
             await using (var input = await response.Content.ReadAsStreamAsync(token))
-            await using (var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            await using (var output = new FileStream(destination,
+                FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                var buffer = new byte[1024 * 128];
+                var buffer = new byte[128 * 1024];
                 long total = 0;
                 int read;
                 while ((read = await input.ReadAsync(buffer, token)) != 0)
                 {
                     total += read;
                     if (total > MaximumInstallerSize)
-                        throw new InvalidOperationException("Installer exceeds the maximum permitted update size.");
+                        throw new InvalidOperationException("Installer exceeds the permitted maximum size.");
                     await output.WriteAsync(buffer.AsMemory(0, read), token);
                 }
             }
-            await using var verify = File.OpenRead(destination);
-            var actualHash = Convert.ToHexString(await SHA256.HashDataAsync(verify, token)).ToLowerInvariant();
-            if (!string.Equals(actualHash, expectedHash, StringComparison.Ordinal))
-                throw new InvalidOperationException("Downloaded installer failed SHA-256 verification. No update was started.");
 
+            await using var verify = File.OpenRead(destination);
+            var actual = Convert.ToHexString(await SHA256.HashDataAsync(verify, token))
+                .ToLowerInvariant();
+            if (!string.Equals(actual, expectedHash, StringComparison.Ordinal))
+                throw new InvalidOperationException("Downloaded installer failed SHA-256 verification. No update was started.");
             return destination;
         }
         catch
@@ -140,6 +196,6 @@ internal static class ReleaseUpdater
             WorkingDirectory = Path.GetDirectoryName(verifiedInstallerPath)!
         };
         if (Process.Start(info) is null)
-            throw new InvalidOperationException("Windows could not launch the downloaded installer.");
+            throw new InvalidOperationException("Windows could not launch the verified installer.");
     }
 }
