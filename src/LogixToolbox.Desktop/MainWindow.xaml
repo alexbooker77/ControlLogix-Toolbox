@@ -24,7 +24,7 @@
             <DockPanel Margin="0,5,0,0">
                 <TextBlock Text="Logix Toolbox" FontSize="23" FontWeight="Bold" Foreground="#17243A"
                            DockPanel.Dock="Left"/>
-                <TextBlock x:Name="UpdateStatusText" Text="Version 0.4.0" Foreground="#566579"
+                <TextBlock x:Name="UpdateStatusText" Text="Version 0.4.1" Foreground="#566579"
                            VerticalAlignment="Center" HorizontalAlignment="Right"/>
             </DockPanel>
         </DockPanel>
@@ -41,6 +41,18 @@
                 <CheckBox x:Name="CompatibilityCheck" Content="Legacy compatibility mode (missing protected-AOI dependencies)"
                           Margin="0,7,0,0" Visibility="Visible"
                           ToolTip="Explicit opt-in. Extraction can proceed without encoded AOI dependency data; rebuilt projects require manual validation."/>
+                <StackPanel x:Name="OptionalVerifyPanel" Margin="0,8,0,0" Visibility="Collapsed">
+                    <CheckBox x:Name="VerifyAfterBuildCheck" Content="Verify rebuilt L5X against original (benchmark)"
+                              IsChecked="False" Checked="ToggleOptionalVerification" Unchecked="ToggleOptionalVerification"
+                              ToolTip="Compare the output L5X against the original export. When unchecked, only rebuild. Timing for each stage is logged."/>
+                    <StackPanel x:Name="OriginalReferencePanel" Visibility="Collapsed" Margin="0,7,0,0">
+                        <TextBlock Text="Original L5X reference for verification" Margin="0,0,0,4"/>
+                        <DockPanel LastChildFill="True">
+                            <Button Content="Browse…" DockPanel.Dock="Right" Click="BrowseVerificationReference" Margin="10,0,0,0"/>
+                            <TextBox x:Name="VerificationReferencePath"/>
+                        </DockPanel>
+                    </StackPanel>
+                </StackPanel>
                 <StackPanel x:Name="SdkSetupPanel" Margin="0,7,0,0" Visibility="Collapsed">
                     <TextBlock x:Name="SdkStatusText" Foreground="#566579" TextWrapping="Wrap" Margin="0,0,0,5"/>
                     <Button x:Name="ConfigureSdkButton" Content="Configure Rockwell SDK integration..." Click="ConfigureSdk"
