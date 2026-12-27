@@ -1,0 +1,41 @@
+name: Publish Logix Toolbox v0.4.0 validation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-v0.4.0-validation.yml'
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish CI-verified v0.4.0 Windows installer
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          VERSION: v0.4.0
+          TEST_RUN: '52121046190'
+        run: |
+          set -euo pipefail
+          if gh release view "$VERSION" --repo "$REPO" >/dev/null 2>&1; then
+            echo "Release already exists; skipping."
+            exit 0
+          fi
+          conclusion="$(gh run view "$TEST_RUN" --repo "$REPO" --json conclusion --jq '.conclusion')"
+          test "$conclusion" = success || { echo "Windows installer build failed: $conclusion"; exit 1; }
+          mkdir -p dist
+          gh run download "$TEST_RUN" --repo "$REPO" --name LogixToolbox-Setup-win-x64 --dir dist
+          test -s dist/LogixToolbox-Setup-win-x64.exe
+          (cd dist && sha256sum LogixToolbox-Setup-win-x64.exe > SHA256SUMS.txt)
+          gh release create "$VERSION" dist/LogixToolbox-Setup-win-x64.exe dist/SHA256SUMS.txt \
+            --repo "$REPO" \
+            --target "$GITHUB_SHA" \
+            --title "Logix Toolbox v0.4.0 - L5X round-trip validation" \
+            --notes "Windows x64 test release. Adds Validate L5X round-trip operation. Select original L5X, exploded folder and a new text report; app reconstructs temporary L5X and performs strict exported-XML comparison including tag/routine/program/module/AOI counts, checksums and detailed differences. A MATCH confirms only L5X round-trip structure, NOT ACD import, Studio 5000 project verification, controller behavior or protected logic. Validation requires no Rockwell SDK. Existing optional ACD conversion still depends on the licensed Rockwell SDK/Studio 5000 workstation. Unsigned development installer; always verify reconstructed projects offline before deploying." \
+            --latest
