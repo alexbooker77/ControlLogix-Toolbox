@@ -1,7 +1,7 @@
 <Window x:Class="LogixToolbox.Desktop.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Logix Toolbox — L5X Tools" Width="930" Height="735"
+        Title="Logix Toolbox" Width="930" Height="735"
         MinWidth="680" MinHeight="490" WindowStartupLocation="CenterScreen"
         Background="#F6F8FB">
     <Grid Margin="16,8,16,14">
@@ -24,7 +24,7 @@
             <DockPanel Margin="0,5,0,0">
                 <TextBlock Text="Logix Toolbox" FontSize="23" FontWeight="Bold" Foreground="#17243A"
                            DockPanel.Dock="Left"/>
-                <TextBlock x:Name="UpdateStatusText" Text="Version 0.4.1" Foreground="#566579"
+                <TextBlock x:Name="UpdateStatusText" Text="Stable · v0.4.1" Foreground="#566579"
                            VerticalAlignment="Center" HorizontalAlignment="Right"/>
             </DockPanel>
         </DockPanel>
