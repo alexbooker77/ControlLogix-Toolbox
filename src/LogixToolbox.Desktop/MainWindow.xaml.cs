@@ -128,6 +128,19 @@ public partial class MainWindow : Window
     private bool IsExplode => OperationBox.SelectedIndex == 0;
     private bool IsImplode => OperationBox.SelectedIndex == 1;
     private bool IsAcdToL5x => OperationBox.SelectedIndex == 2;
+    private void ToggleOptionalVerification(object sender, RoutedEventArgs e)
+    {
+        if (OriginalReferencePanel is null || VerifyAfterBuildCheck is null) return;
+        OriginalReferencePanel.Visibility = VerifyAfterBuildCheck.IsChecked == true
+            ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void BrowseVerificationReference(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Logix XML (*.L5X)|*.L5X" };
+        if (dialog.ShowDialog() == true) VerificationReferencePath.Text = dialog.FileName;
+    }
+
     private bool IsValidate => OperationBox.SelectedIndex == 3;
 
     private static string SdkSetupScript =>
@@ -216,6 +229,10 @@ public partial class MainWindow : Window
         CompatibilityCheck.IsChecked = false;
         SdkSetupPanel.Visibility = IsAcdToL5x ? Visibility.Visible : Visibility.Collapsed;
         ValidationReportPanel.Visibility = IsValidate ? Visibility.Visible : Visibility.Collapsed;
+        OptionalVerifyPanel.Visibility = IsImplode ? Visibility.Visible : Visibility.Collapsed;
+        VerifyAfterBuildCheck.IsChecked = false;
+        OriginalReferencePanel.Visibility = Visibility.Collapsed;
+        VerificationReferencePath.Text = "";
         UpdateSdkStatus();
         InputPath.Text = "";
         OutputPath.Text = "";
@@ -296,6 +313,8 @@ public partial class MainWindow : Window
         CancelButton.IsEnabled = running;
         OperationBox.IsEnabled = !running;
         CompatibilityCheck.IsEnabled = !running;
+        VerifyAfterBuildCheck.IsEnabled = !running;
+        VerificationReferencePath.IsEnabled = !running;
         OpenReportButton.IsEnabled = !running && _lastValidationReport is not null && File.Exists(_lastValidationReport);
         if (running) StatusText.Text = "Working…";
     }
@@ -353,6 +372,14 @@ public partial class MainWindow : Window
                 if (File.Exists(output) || Directory.Exists(output))
                     throw new InvalidOperationException("That folder already contains an L5X with the source project's name. Choose a different folder.");
             }
+            if (IsImplode && VerifyAfterBuildCheck.IsChecked == true)
+            {
+                var reference = VerificationReferencePath.Text.Trim().Trim('"');
+                if (string.IsNullOrWhiteSpace(reference) ||
+                    !File.Exists(reference) ||
+                    !Path.GetExtension(reference).Equals(".L5X", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("To verify the rebuild, select the original exported L5X reference.");
+            }
             if (string.Equals(input.TrimEnd('\\'), output.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Source and destination must be different.");
         }
@@ -398,7 +425,16 @@ public partial class MainWindow : Window
         if (IsExplode && CompatibilityCheck.IsChecked == true)
             start.ArgumentList.Add("--allow-missing-dependencies");
 
+        bool verifyAfterBuild = IsImplode && VerifyAfterBuildCheck.IsChecked == true;
+        string? verificationReference = verifyAfterBuild
+            ? Path.GetFullPath(VerificationReferencePath.Text.Trim().Trim('"')) : null;
+        _lastValidationReport = null;
+        OpenReportButton.IsEnabled = false;
+
         LogBox.Clear();
+        if (IsImplode)
+            Log(verifyAfterBuild ? "Verification enabled: benchmark both rebuild and comparison." :
+                "Verification disabled: benchmarking rebuild only.");
         if (IsValidate)
         {
             _lastValidationReport = Path.GetFullPath(ReportPath.Text.Trim().Trim('"'));
@@ -412,6 +448,7 @@ public partial class MainWindow : Window
         bool conversionSucceeded = false;
         try
         {
+            var rebuildTimer = Stopwatch.StartNew();
             using var process = new Process { StartInfo = start };
             _process = process;
             if (!process.Start()) throw new InvalidOperationException("Failed to start the conversion worker.");
@@ -430,13 +467,65 @@ public partial class MainWindow : Window
                 }
             });
             await Task.WhenAll(stdout, stderr, process.WaitForExitAsync());
+            rebuildTimer.Stop();
             var result = process.ExitCode;
+            if (IsImplode)
+                Log("Rebuild elapsed: " + rebuildTimer.Elapsed.TotalSeconds.ToString("F3") + " seconds.");
+            if (verifyAfterBuild && result == 0)
+            {
+                string report = Path.Combine(Path.GetDirectoryName(output)!,
+                    Path.GetFileNameWithoutExtension(output) + "_verification_" +
+                    DateTime.Now.ToString("yyyyMMdd_HHmmss_fff") + ".txt");
+                var check = new ProcessStartInfo(EnginePath)
+                {
+                    WorkingDirectory = AppContext.BaseDirectory,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                };
+                check.ArgumentList.Add("validate-built");
+                check.ArgumentList.Add(verificationReference!);
+                check.ArgumentList.Add(input);
+                check.ArgumentList.Add(output);
+                check.ArgumentList.Add(report);
+                Log("Verification started: comparing existing rebuilt L5X against the original.");
+                var verificationTimer = Stopwatch.StartNew();
+                using var verifier = new Process { StartInfo = check };
+                _process = verifier;
+                if (!verifier.Start())
+                    throw new InvalidOperationException("Could not launch L5X verifier.");
+                var verifyOut = Task.Run(async () =>
+                {
+                    while (await verifier.StandardOutput.ReadLineAsync() is { } line) Log(line);
+                });
+                var verifyErr = Task.Run(async () =>
+                {
+                    while (await verifier.StandardError.ReadLineAsync() is { } line) Log("ERROR: " + line);
+                });
+                await Task.WhenAll(verifyOut, verifyErr, verifier.WaitForExitAsync());
+                verificationTimer.Stop();
+                Log("Verification elapsed: " + verificationTimer.Elapsed.TotalSeconds.ToString("F3") + " seconds.");
+                Log("Total elapsed (rebuild + verification): " +
+                    (rebuildTimer.Elapsed + verificationTimer.Elapsed).TotalSeconds.ToString("F3") + " seconds.");
+                _lastValidationReport = File.Exists(report) ? report : null;
+                if (_lastValidationReport is not null)
+                    Log("Verification report: " + report);
+                result = verifier.ExitCode;
+                if (result == 0)
+                    Log("Rebuild and L5X comparison passed. Studio 5000/ACD verification was NOT run.");
+                else if (result == 3)
+                    Log("Rebuild completed, but L5X comparison found differences. Review the report.");
+                else
+                    Log("Rebuild completed, but verification could not finish.");
+            }
             conversionSucceeded = result == 0;
             Log(result == 0
-                ? (IsValidate ? "L5X XML round-trip MATCH. Studio 5000 and ACD checks not run." : "Completed successfully.")
-                : result == 3 && IsValidate ? "Validation found L5X differences — review the report." : $"Operation failed (exit code {result}).");
+                ? (IsValidate ? "L5X XML round-trip MATCH. Studio 5000 and ACD checks not run." :
+                    verifyAfterBuild ? "Build + verification completed." : "Completed successfully.")
+                : result == 3 && (IsValidate || verifyAfterBuild) ? "Verification found L5X differences — review the report." : $"Operation failed (exit code {result}).");
             StatusText.Text = result == 0 ? (IsValidate ? "L5X match — review report" : "Completed") :
-                result == 3 && IsValidate ? "Differences found" : "Failed";
+                result == 3 && (IsValidate || verifyAfterBuild) ? "Differences found" : "Failed";
         }
         catch (Exception ex)
         {
