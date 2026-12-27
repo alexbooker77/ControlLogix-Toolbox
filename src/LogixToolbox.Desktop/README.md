@@ -12,7 +12,23 @@ ACD conversion errors now identify whether failure occurred while opening the AC
 
 **After updating Logix Toolbox, run Configure Rockwell SDK integration again** to rebuild the optional locally compiled worker. The app now indicates when that worker is an old version. A new installer alone does not replace the locally built worker; Rockwell's licensed SDK must still be installed.
 
-## SDK setup fix (v0.3.1)\n\nFixes NU1301 caused by repeated NuGet `--source` switches: setup now verifies that the Rockwell C# SDK client `.nupkg` exists and builds using a temporary, explicit `NuGet.Config` with the local Rockwell package directory and nuget.org. The script does not change system-wide NuGet sources. The app updates to v0.3.1 through the existing updater.\n\n## Compact desktop UI and detailed version report (v0.3.3)
+## SDK setup fix (v0.3.1)\n\nFixes NU1301 caused by repeated NuGet `--source` switches: setup now verifies that the Rockwell C# SDK client `.nupkg` exists and builds using a temporary, explicit `NuGet.Config` with the local Rockwell package directory and nuget.org. The script does not change system-wide NuGet sources. The app updates to v0.3.1 through the existing updater.\n\n## Round-trip validation (v0.4.0)
+
+Choose **Validate L5X round-trip (original + exploded folder)** in the application.
+
+1. Browse to the **original L5X export**. Do not select the original ACD as this operation does not use a Rockwell SDK.
+2. Browse to the **exploded project folder** that was produced from the original L5X.
+3. Choose a **new .txt report path**; a suggested timestamped name appears after selecting the original.
+4. Click **Run operation**. Logix Toolbox rebuilds an L5X in a disposable temporary folder, checks its XML against the original, then deletes the temporary reconstruction.
+5. Click **Open report** or **Copy log** to inspect the detailed result.
+
+The report includes an SHA-256 manifest of exploded files, original/rebuilt SHA-256 hashes, exported controller identity, counts of routines/tags/programs/tasks/modules/AOIs, and specific XML structural differences. ExportDate, XML indentation and attribute order are ignored in comparison; other exported values and XML documentation comments are compared. This is an intentionally **strict L5X round-trip comparison**, so harmless serializer changes may cause differences that require review. It does not claim mathematical or runtime semantic equivalence.
+
+**Important limitations:** A successful L5X comparison is NOT proof that an ACD was successfully imported or verified by Studio 5000, that firmware matches, that source-protected content is independently verified, or that runtime behavior is identical. This release has no automatic ACD verification or simulated/physical machine validation. Use appropriate Studio 5000 verification and engineering tests before deploying anything to a controller.
+
+The validator does not intentionally modify the input L5X or exploded folder; it writes only the user-selected report and temporary reconstruction, and refuses to overwrite a report. Exit code 0 = L5X matches, 3 = exported XML differences, 1 = could not complete validation.
+
+## Compact desktop UI and detailed version report (v0.3.3)
 
 Utilities now live under **Tools → Check for updates**, **Tools → Check prerequisites and versions**, and **Tools → Copy operation log**. The old safety banner is removed to reserve more height for a resizable operation log. The log also has a **Copy log** button.
 
