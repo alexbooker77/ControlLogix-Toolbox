@@ -1,3 +1,7 @@
+param(
+    [ValidateSet('stable','beta')]
+    [string]$Channel = 'stable'
+)
 # Installs the optional Rockwell SDK worker on THIS licensed engineering workstation.
 # The public installer includes this script and the worker's source, not Rockwell binaries.
 $ErrorActionPreference = 'Stop'
@@ -60,7 +64,8 @@ try {
     }
     $xml.Save($configPath)
 
-    $destination = Join-Path $env:LOCALAPPDATA 'LogixToolbox\SdkWorker'
+    $workerFolder = if ($Channel -eq 'beta') { 'LogixToolbox-Beta\SdkWorker' } else { 'LogixToolbox\SdkWorker' }
+    $destination = Join-Path $env:LOCALAPPDATA $workerFolder
     New-Item -ItemType Directory -Force -Path $destination | Out-Null
     Write-Host 'Restoring the SDK worker from a verified local Rockwell feed plus nuget.org...'
     & dotnet restore $project -r win-x64 -p:SelfContained=true --configfile $configPath
