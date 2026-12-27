@@ -4,7 +4,7 @@
         Title="Logix Toolbox" Width="930" Height="735"
         MinWidth="680" MinHeight="490" WindowStartupLocation="CenterScreen"
         Background="#F6F8FB">
-    <Grid Margin="16,8,16,14" AllowDrop="True" DragOver="OrganizerDragOver" Drop="OrganizerDrop">
+    <Grid Margin="16,8,16,14" AllowDrop="True" PreviewDragOver="OrganizerDragOver" PreviewDrop="OrganizerDrop">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
