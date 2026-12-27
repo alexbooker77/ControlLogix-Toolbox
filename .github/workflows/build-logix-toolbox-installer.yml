@@ -38,6 +38,11 @@ jobs:
         run: |
           dotnet publish src/LogixToolbox.Engine/LogixToolbox.Engine.csproj -c Release -r win-x64 --self-contained true --no-restore -p:PublishSingleFile=true -p:PublishTrimmed=false -o dist/app/engine
           dotnet publish src/LogixToolbox.Desktop/LogixToolbox.Desktop.csproj -c Release -r win-x64 --self-contained true --no-restore -p:PublishSingleFile=true -p:PublishTrimmed=false -o dist/app
+      - name: Smoke test PLC backup organizer
+        shell: pwsh
+        run: |
+          & ./scripts/Test-BackupOrganizer.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Package local SDK setup sources (not Rockwell binaries)
         shell: pwsh
         run: |

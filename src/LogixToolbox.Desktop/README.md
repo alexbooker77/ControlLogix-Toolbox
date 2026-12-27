@@ -1,3 +1,19 @@
+## PLC Backup Organizer — Beta
+
+Select **Organize PLC Backups — Site inventory and proposed folders** in the operation dropdown.
+
+1. Enter a **site name**, such as `Garden City` or `Cass City`.
+2. Drop a backup directory / ZIP archive / individual `.ACD`, `.L5X`, or `.L5K` file into the application, or use Browse / Choose folder.
+3. Choose an **existing destination parent folder** separate from the source. Click **Preview organization**. No PLC backup files are copied during preview.
+4. Click **Open report** to inspect the proposed `Site/PLC/YYYY/YYYY-MM-DD/backup.ext` structure and uncertainties. An inventory CSV is also saved under `Site/_Reports`.
+5. If satisfied, click **Copy proposed folders** and approve the confirmation. The tool creates organized *copies*, verifies SHA-256 after each copy, and refuses to overwrite files with different contents. Originals are left in place.
+
+For full controller-target L5X exports, grouping uses embedded controller `TargetName` when available. For other sources, *filename-only* PLC grouping is explicitly low confidence; generic names enter the **Unknown** group for later manual review. ACD binary content is not decoded and no Studio 5000 conversion is attempted. The date is estimated from an unambiguous filename date first, otherwise filesystem last-modified date; neither is guaranteed to represent a logic edit. The CSV includes identity/date evidence, original relative paths, hashes, and planned output paths.
+
+ZIP archive entries are extracted into a disposable private temporary directory, restricted to PLC project file extensions, bounded by file count and decompressed size, and checked against path traversal. Unknown files are not imported. The generated preview/report includes no automated logic comparison and does not certify PLC equivalence.
+
+Beta first-stage scope: the grouping can be revised manually by relocating copies or using the CSV to plan corrections. An in-app reassignment editor and persistent site history would be later enhancements.
+
 ## Stable and Beta release channels
 
 Logix Toolbox now has two independent Windows installer channels:
