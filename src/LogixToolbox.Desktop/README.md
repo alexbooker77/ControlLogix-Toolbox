@@ -12,7 +12,18 @@ ACD conversion errors now identify whether failure occurred while opening the AC
 
 **After updating Logix Toolbox, run Configure Rockwell SDK integration again** to rebuild the optional locally compiled worker. The app now indicates when that worker is an old version. A new installer alone does not replace the locally built worker; Rockwell's licensed SDK must still be installed.
 
-## SDK setup fix (v0.3.1)\n\nFixes NU1301 caused by repeated NuGet `--source` switches: setup now verifies that the Rockwell C# SDK client `.nupkg` exists and builds using a temporary, explicit `NuGet.Config` with the local Rockwell package directory and nuget.org. The script does not change system-wide NuGet sources. The app updates to v0.3.1 through the existing updater.\n\n## Round-trip validation (v0.4.0)
+## SDK setup fix (v0.3.1)\n\nFixes NU1301 caused by repeated NuGet `--source` switches: setup now verifies that the Rockwell C# SDK client `.nupkg` exists and builds using a temporary, explicit `NuGet.Config` with the local Rockwell package directory and nuget.org. The script does not change system-wide NuGet sources. The app updates to v0.3.1 through the existing updater.\n\n## Optional verification benchmarking (v0.4.1)
+
+In **Build L5X ← folder**, use the **Verify rebuilt L5X against original (benchmark)** checkbox. It defaults to **off** for testing.
+
+- **Unchecked:** build the L5X and log **Rebuild elapsed** in seconds; do not perform validation.
+- **Checked:** also select the **original exported L5X** (the reference from before exploding), build the L5X once, then compare the actual rebuilt output with the reference. Logs **Rebuild elapsed**, **Verification elapsed**, and **Total elapsed** separately.
+- When checked, a timestamped verification .txt report is created beside the rebuilt L5X. Click **Open report** to inspect differences and file checksums. If verification fails or finds differences, the rebuilt L5X remains available for examination; the status tells you verification was not successful.
+- This is an **offline L5X structural/logic comparison**, not Studio 5000 Verify Project, ACD reconstruction, or functional equivalence. A protected AOI or missing export dependency can require manual review even if exported XML matches.
+
+To benchmark reliably, run the **same exploded project** several times with the option off and on, using new output filenames. Note that the operating system may cache file reads, so repeat tests. The verification command reuses the already built output rather than reconstructing it twice.
+
+## Round-trip validation (v0.4.0)
 
 Choose **Validate L5X round-trip (original + exploded folder)** in the application.
 
