@@ -16,6 +16,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        InputPath.TextChanged += SuggestFolderName;
         UpdateSdkStatus();
         ContentRendered += async (_, _) => await CheckForUpdatesCoreAsync(showNoUpdate: false);
     }
@@ -165,7 +166,7 @@ public partial class MainWindow : Window
         if (InputLabel is null || OutputLabel is null || OperationHint is null
             || CompatibilityCheck is null || SdkStatusText is null || SdkSetupPanel is null) return;
         InputLabel.Text = IsExplode ? "Source L5X file" : IsImplode ? "Source exploded folder" : "Source ACD project";
-        OutputLabel.Text = IsExplode ? "New destination folder" : IsAcdToL5x ? "Output folder (L5X named after source ACD)" : "New destination L5X file";
+        OutputLabel.Text = IsExplode ? "Destination folder" : IsAcdToL5x ? "Output folder (L5X named after source ACD)" : "New destination L5X file";
         OperationHint.Text = IsExplode
             ? "Break an L5X export into Git-friendly files. Compatibility bypass requires explicit confirmation."
             : IsImplode
@@ -175,8 +176,23 @@ public partial class MainWindow : Window
         CompatibilityCheck.IsChecked = false;
         SdkSetupPanel.Visibility = IsAcdToL5x ? Visibility.Visible : Visibility.Collapsed;
         UpdateSdkStatus();
+        NamePanel.Visibility = IsExplode ? Visibility.Visible : Visibility.Collapsed;
+        FolderName.Clear();
+        _suggestion = "";
         InputPath.Text = "";
         OutputPath.Text = "";
+    }
+
+    private string _suggestion = "";
+
+    private void SuggestFolderName(object sender, TextChangedEventArgs e)
+    {
+        if (!IsExplode) return;
+        var source = InputPath.Text.Trim().Trim('"');
+        var suggested = Path.GetFileNameWithoutExtension(source);
+        if (FolderName.Text.Length == 0 || FolderName.Text == _suggestion)
+            FolderName.Text = suggested;
+        _suggestion = suggested;
     }
 
     private void BrowseInput(object sender, RoutedEventArgs e)
@@ -199,10 +215,7 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog() == true)
         {
             InputPath.Text = dialog.FileName;
-            OutputPath.Text = IsExplode
-                ? Path.Combine(Path.GetDirectoryName(dialog.FileName)!,
-                    Path.GetFileNameWithoutExtension(dialog.FileName) + "_exploded")
-                : Path.GetDirectoryName(dialog.FileName)!;
+            if (!IsExplode) OutputPath.Text = Path.GetDirectoryName(dialog.FileName)!;
         }
     }
 
@@ -213,10 +226,7 @@ public partial class MainWindow : Window
             using var dialog = new Forms.FolderBrowserDialog();
             if (Directory.Exists(OutputPath.Text)) dialog.SelectedPath = OutputPath.Text;
             if (dialog.ShowDialog() == Forms.DialogResult.OK)
-                OutputPath.Text = IsExplode
-                    ? Path.Combine(dialog.SelectedPath,
-                        Path.GetFileNameWithoutExtension(InputPath.Text.Trim()) + "_exploded")
-                    : dialog.SelectedPath;
+                OutputPath.Text = dialog.SelectedPath;
         }
         else
         {
@@ -268,8 +278,18 @@ public partial class MainWindow : Window
             {
                 if (!File.Exists(input) || !Path.GetExtension(input).Equals(".L5X", StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("Choose an existing .L5X source file.");
+                if (!Directory.Exists(output))
+                    throw new InvalidOperationException("Choose an existing destination folder.");
+                var name = FolderName.Text;
+                if (string.IsNullOrWhiteSpace(name) || name != name.Trim() || name.EndsWith('.') ||
+                    name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                    System.Text.RegularExpressions.Regex.IsMatch(name.Split('.')[0].TrimEnd(),
+                        @"^(CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])$",
+                        System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                    throw new InvalidOperationException("Enter a valid Windows folder name without a path.");
+                output = Path.Combine(output, name);
                 if (Directory.Exists(output))
-                    throw new InvalidOperationException("Destination folder already exists. Choose a new folder.");
+                    throw new InvalidOperationException("That folder already exists. Choose another name or destination.");
                 if (File.Exists(output)) throw new InvalidOperationException("A file already exists at the destination.");
             }
             else if (IsImplode)
@@ -338,6 +358,7 @@ public partial class MainWindow : Window
             start.ArgumentList.Add("--allow-missing-dependencies");
 
         LogBox.Clear();
+        if (IsExplode) Log("Creating folder: " + output);
         if (IsAcdToL5x) Log("Export file: " + output);
         Log("Starting " + (IsExplode ? "extract" : IsImplode ? "build" : "ACD to L5X SDK conversion") + "...");
         SetRunning(true);

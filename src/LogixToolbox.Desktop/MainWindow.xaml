@@ -56,11 +56,23 @@
                     <Button Content="Browse…" DockPanel.Dock="Right" Click="BrowseInput" Margin="10,0,0,0"/>
                     <TextBox x:Name="InputPath" ToolTip="Path to source L5X file or exploded folder"/>
                 </DockPanel>
-                <TextBlock x:Name="OutputLabel" Text="Destination folder" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                <DockPanel LastChildFill="True">
-                    <Button Content="Browse…" DockPanel.Dock="Right" Click="BrowseOutput" Margin="10,0,0,0"/>
-                    <TextBox x:Name="OutputPath" ToolTip="New destination folder or L5X file"/>
-                </DockPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock x:Name="OutputLabel" Text="Destination folder" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                        <DockPanel>
+                            <Button Content="Browse…" DockPanel.Dock="Right" Click="BrowseOutput" Margin="10,0,0,0"/>
+                            <TextBox x:Name="OutputPath" ToolTip="Destination folder or output L5X file"/>
+                        </DockPanel>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" x:Name="NamePanel" Width="208" Margin="12,0,0,0">
+                        <TextBlock Text="New folder name" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                        <TextBox x:Name="FolderName" ToolTip="Created inside the destination folder"/>
+                    </StackPanel>
+                </Grid>
             </StackPanel>
         </Border>
 
