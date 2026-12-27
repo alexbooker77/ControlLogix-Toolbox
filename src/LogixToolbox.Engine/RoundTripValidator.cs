@@ -20,11 +20,12 @@ internal static class RoundTripValidator
         "Trend", "MotionGroup", "Axis", "EquipmentPhase"
     ];
 
-    internal static int Run(string originalPath, string explodedFolder, string reportPath)
+    internal static int Run(string originalPath, string explodedFolder, string reportPath, string? existingRebuiltL5x = null)
     {
         originalPath = Path.GetFullPath(originalPath);
         explodedFolder = Path.GetFullPath(explodedFolder);
         reportPath = Path.GetFullPath(reportPath);
+        if (existingRebuiltL5x is not null) existingRebuiltL5x = Path.GetFullPath(existingRebuiltL5x);
 
         if (!File.Exists(originalPath) ||
             !Path.GetExtension(originalPath).Equals(".L5X", StringComparison.OrdinalIgnoreCase))
@@ -32,6 +33,9 @@ internal static class RoundTripValidator
         if (!Directory.Exists(explodedFolder) ||
             !File.Exists(Path.Combine(explodedFolder, "RSLogix5000Content", "export-options.yaml")))
             throw new InvalidOperationException("Choose a recognized exploded L5X project folder.");
+        if (existingRebuiltL5x is not null && (!File.Exists(existingRebuiltL5x) ||
+            !Path.GetExtension(existingRebuiltL5x).Equals(".L5X", StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("The newly rebuilt L5X does not exist.");
         if (!reportPath.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("The validation report must be a .txt file.");
         if (File.Exists(reportPath) || Directory.Exists(reportPath))
@@ -58,21 +62,29 @@ internal static class RoundTripValidator
         report.AppendLine();
 
         var tempFolder = Path.Combine(Path.GetTempPath(), "LogixToolbox-Validation-" + Guid.NewGuid().ToString("N"));
-        var rebuiltPath = Path.Combine(tempFolder, "roundtrip.L5X");
-        Directory.CreateDirectory(tempFolder);
+        var rebuiltPath = existingRebuiltL5x ?? Path.Combine(tempFolder, "roundtrip.L5X");
+        if (existingRebuiltL5x is null) Directory.CreateDirectory(tempFolder);
         try
         {
-            report.AppendLine("CHECK: Rebuild L5X from exploded folder...");
-            var persistence = PersistenceServiceFactory.Create(
-                explodedDir: explodedFolder,
-                options: L5xSerializationOptions.LoadFromFile(Paths.GetOptionsFilePath(explodedFolder))
-                         ?? L5xSerializationOptions.DefaultOptions);
-            L5xImploder.Implode(rebuiltPath, L5xDefaultConfig.DefaultConfig, persistence);
+            if (existingRebuiltL5x is null)
+            {
+                report.AppendLine("CHECK: Rebuild L5X from exploded folder...");
+                var persistence = PersistenceServiceFactory.Create(
+                    explodedDir: explodedFolder,
+                    options: L5xSerializationOptions.LoadFromFile(Paths.GetOptionsFilePath(explodedFolder))
+                             ?? L5xSerializationOptions.DefaultOptions);
+                L5xImploder.Implode(rebuiltPath, L5xDefaultConfig.DefaultConfig, persistence);
+            }
+            else
+            {
+                report.AppendLine("CHECK: Compare the already rebuilt output L5X (no second rebuild).");
+                report.AppendLine("Rebuilt output: " + rebuiltPath);
+            }
 
             if (!File.Exists(rebuiltPath) || new FileInfo(rebuiltPath).Length == 0)
                 throw new InvalidOperationException("The exploded project did not reconstruct to a nonempty L5X.");
 
-            report.AppendLine("Rebuild: PASS");
+            report.AppendLine(existingRebuiltL5x is null ? "Temporary rebuild: PASS" : "Rebuilt output exists: PASS");
             report.AppendLine("Rebuilt SHA-256: " + Sha256(rebuiltPath));
             report.AppendLine();
 
@@ -152,6 +164,7 @@ internal static class RoundTripValidator
         }
         finally
         {
+            if (existingRebuiltL5x is not null) return;
             try { Directory.Delete(tempFolder, recursive: true); }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
