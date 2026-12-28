@@ -22,7 +22,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        Title = "Logix Toolbox " + UpdateChannel.DisplayName;
+        Title = "ControlControlLogix Toolbox";
         SetUpdateStatus(UpdateChannel.ReleaseTag, "Installed version. GitHub update check has not completed.");
         UpdateSdkStatus();
         ContentRendered += async (_, _) => await CheckForUpdatesCoreAsync(showNoUpdate: false);
@@ -45,16 +45,13 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OpenBetaDownloads(object sender, RoutedEventArgs e) =>
+    private void OpenDownloads(object sender, RoutedEventArgs e) =>
         OpenReleasePage(GithubReleases);
-
-    private void OpenStableDownloads(object sender, RoutedEventArgs e) =>
-        OpenReleasePage(GithubReleases + "/latest");
 
     private void SetUpdateStatus(string message, string explanation, bool warning = false)
     {
-        UpdateStatusText.Text = UpdateChannel.DisplayName + " · " + message;
-        UpdateStatusText.ToolTip = UpdateChannel.DisplayName + " " + ReleaseUpdater.InstalledTag +
+        UpdateStatusText.Text = message;
+        UpdateStatusText.ToolTip = "ControlLogix Toolbox " + ReleaseUpdater.InstalledTag +
             "\\n" + explanation;
         UpdateStatusText.Foreground = warning
             ? new SolidColorBrush(System.Windows.Media.Color.FromRgb(157, 83, 9))
@@ -147,33 +144,33 @@ public partial class MainWindow : Window
         if (_checkingUpdates || _running) return;
         _checkingUpdates = true;
         CheckUpdatesMenuItem.IsEnabled = false;
-        SetUpdateStatus("Checking updates…", "Contacting GitHub for " + UpdateChannel.DisplayName + " releases.");
+        SetUpdateStatus("Checking updates…", "Contacting GitHub for " releases.");
         bool downloading = false;
         try
         {
             var update = await ReleaseUpdater.FindUpdateAsync();
             if (update is null)
             {
-                SetUpdateStatus(ReleaseUpdater.InstalledTag + " · Up to date", "GitHub was reached. No newer " + UpdateChannel.DisplayName + " release was found.");
+                SetUpdateStatus(ReleaseUpdater.InstalledTag + " · Up to date", "GitHub was reached. No newer " release was found.");
                 if (showNoUpdate)
-                    System.Windows.MessageBox.Show("You're running the latest published Logix Toolbox " + UpdateChannel.DisplayName + " release.",
+                    System.Windows.MessageBox.Show("You're running the latest published Logix Toolbox " release.",
                         "No update available", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
 
-            SetUpdateStatus(update.Tag + " available", "A newer " + UpdateChannel.DisplayName + " installer is published on GitHub.");
+            SetUpdateStatus(update.Tag + " available", "A newer " installer is published on GitHub.");
             if (_running) return;
             var decision = System.Windows.MessageBox.Show(
-                "Logix Toolbox " + UpdateChannel.DisplayName + " " + update.Tag + " is available.\n\n" +
+                "Logix Toolbox " " + update.Tag + " is available.\n\n" +
                 "Download the installer from the official GitHub Release, verify its SHA-256 checksum, " +
                 "then run the installer?\n\n" +
                 "The app will close after the installer starts. " +
                 "Your existing Rockwell SDK installation and local integration worker will not be deliberately removed.",
-                "Update Logix Toolbox " + UpdateChannel.DisplayName, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+                "Update Logix Toolbox ", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
             if (decision != MessageBoxResult.Yes) return;
 
             downloading = true;
-            SetUpdateStatus("Downloading update…", "Downloading and checking the SHA-256 of the " + UpdateChannel.DisplayName + " installer.");
+            SetUpdateStatus("Downloading update…", "Downloading and checking the SHA-256 of the " installer.");
             var installer = await ReleaseUpdater.DownloadVerifiedInstallerAsync(update);
             if (_running)
             {
@@ -190,7 +187,6 @@ public partial class MainWindow : Window
             if (showNoUpdate)
                 System.Windows.MessageBox.Show(explanation +
                     "\n\nInstalled version: " + UpdateChannel.ReleaseTag +
-                    "\nChannel: " + UpdateChannel.DisplayName +
                     "\n\nManual downloads: " + GithubReleases,
                     "Could not check for updates", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
@@ -299,8 +295,7 @@ public partial class MainWindow : Window
             start.ArgumentList.Add("RemoteSigned");
             start.ArgumentList.Add("-File");
             start.ArgumentList.Add(SdkSetupScript);
-            start.ArgumentList.Add("-Channel");
-            start.ArgumentList.Add(UpdateChannel.Name);
+
             Process.Start(start);
             SdkStatusText.Text = "SDK setup window launched. When setup completes, restart Logix Toolbox.";
         }
