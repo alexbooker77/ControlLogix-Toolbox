@@ -57,8 +57,8 @@ public partial class MainWindow : Window
         UpdateStatusText.ToolTip = UpdateChannel.DisplayName + " " + ReleaseUpdater.InstalledTag +
             "\\n" + explanation;
         UpdateStatusText.Foreground = warning
-            ? new SolidColorBrush(Color.FromRgb(157, 83, 9))
-            : new SolidColorBrush(Color.FromRgb(86, 101, 121));
+            ? new SolidColorBrush(System.Windows.Media.Color.FromRgb(157, 83, 9))
+            : new SolidColorBrush(System.Windows.Media.Color.FromRgb(86, 101, 121));
     }
 
     private static (string status, string explanation) ExplainUpdateError(Exception ex, bool downloading)
@@ -185,11 +185,14 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            UpdateStatusText.Text = "Update check/download failed";
+            var (status, explanation) = ExplainUpdateError(ex, downloading);
+            SetUpdateStatus(status, explanation, warning: true);
             if (showNoUpdate)
-                System.Windows.MessageBox.Show(ex.Message +
-                    "\n\nYou can still download manually from the repository Releases page.",
-                    "Update unavailable", MessageBoxButton.OK, MessageBoxImage.Warning);
+                System.Windows.MessageBox.Show(explanation +
+                    "\n\nInstalled version: " + UpdateChannel.ReleaseTag +
+                    "\nChannel: " + UpdateChannel.DisplayName +
+                    "\n\nManual downloads: " + GithubReleases,
+                    "Could not check for updates", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally
         {
