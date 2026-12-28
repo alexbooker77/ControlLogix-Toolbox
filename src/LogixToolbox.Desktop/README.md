@@ -1,3 +1,11 @@
+## Update status and channel downloads (Beta test)
+
+The upper-right text now **distinguishes an update check that succeeded from an update check that failed**. Offline/DNS/network failures display **Network / GitHub unreachable — Update status not checked** rather than implying the app is current. Timeouts, GitHub HTTP 403/429 restrictions and invalid release/checksum responses have separate error messages. Hover the status for a longer explanation; clicking **Tools → Check for updates** shows the details if a check fails. Normal offline PLC functions still work.
+
+Under **Tools**, choose **Download Beta installer (GitHub)** to view published prereleases on the GitHub Releases page, or **Download Stable installer (GitHub)** for the latest approved Stable version. Install Beta or Stable once, then use each installation's own in-app updater. They do not switch channels.
+
+The initial channel and release tag remain visible even when the latest version cannot be checked; **being offline is never reported as up to date**.
+
 ## PLC Backup Organizer — Beta
 
 Select **Organize PLC Backups — Site inventory and proposed folders** in the operation dropdown.

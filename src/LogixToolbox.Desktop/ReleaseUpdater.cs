@@ -24,9 +24,9 @@ internal static class ReleaseUpdater
 
     public sealed record UpdateInfo(string Tag, Uri InstallerUrl, Uri ChecksumUrl);
 
-    private static HttpClient CreateClient()
+    private static HttpClient CreateClient(bool checking = false)
     {
-        var client = new HttpClient { Timeout = TimeSpan.FromMinutes(8) };
+        var client = new HttpClient { Timeout = checking ? TimeSpan.FromSeconds(20) : TimeSpan.FromMinutes(8) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("LogixToolbox-Windows-Updater");
         client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         return client;
@@ -95,7 +95,7 @@ internal static class ReleaseUpdater
 
     public static async Task<UpdateInfo?> FindUpdateAsync(CancellationToken token = default)
     {
-        using var client = CreateClient();
+        using var client = CreateClient(checking: true);
         using var response = await client.GetAsync(UpdateChannel.IsBeta ? BetaUri : StableUri, token);
         response.EnsureSuccessStatusCode();
         using var json = JsonDocument.Parse(await response.Content.ReadAsStreamAsync(token));
