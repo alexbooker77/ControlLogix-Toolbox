@@ -1,7 +1,3 @@
-param(
-    [ValidateSet('stable','beta')]
-    [string]$Channel = 'stable'
-)
 # Installs the optional Rockwell SDK worker on THIS licensed engineering workstation.
 # The public installer includes this script and the worker's source, not Rockwell binaries.
 $ErrorActionPreference = 'Stop'
@@ -64,7 +60,7 @@ try {
     }
     $xml.Save($configPath)
 
-    $workerFolder = if ($Channel -eq 'beta') { 'LogixToolbox-Beta\SdkWorker' } else { 'LogixToolbox\SdkWorker' }
+    $workerFolder = 'LogixToolbox\SdkWorker'
     $destination = Join-Path $env:LOCALAPPDATA $workerFolder
     New-Item -ItemType Directory -Force -Path $destination | Out-Null
     Write-Host 'Restoring the SDK worker from a verified local Rockwell feed plus nuget.org...'
@@ -84,7 +80,7 @@ try {
     }
     Write-Host ''
     Write-Host "SDK worker installed: $worker" -ForegroundColor Green
-    Write-Host 'Restart Logix Toolbox. ACD conversion additionally requires working Rockwell licensing and a compatible installed Logix Designer.'
+    Write-Host 'Restart ControlLogix Toolbox. ACD conversion additionally requires working Rockwell licensing and a compatible installed Logix Designer.'
 }
 catch {
     Write-Host ''
