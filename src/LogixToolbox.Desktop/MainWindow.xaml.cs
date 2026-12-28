@@ -22,7 +22,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        Title = "ControlControlLogix Toolbox";
+        Title = "ControlLogix Toolbox";
         SetUpdateStatus(UpdateChannel.ReleaseTag, "Installed version. GitHub update check has not completed.");
         UpdateSdkStatus();
         ContentRendered += async (_, _) => await CheckForUpdatesCoreAsync(showNoUpdate: false);
@@ -77,7 +77,7 @@ public partial class MainWindow : Window
                     "GitHub responded with HTTP " + (int)status +
                     ". The application cannot confirm a newer version.");
             return ("GitHub unreachable · " + action,
-                "Logix Toolbox could not connect to GitHub. Wi-Fi, internet access, DNS, a proxy, VPN, or a firewall might be the cause. The installed version still works offline.");
+                "ControlLogix Toolbox could not connect to GitHub. Wi-Fi, internet access, DNS, a proxy, VPN, or a firewall might be the cause. The installed version still works offline.");
         }
         if (ex is System.Text.Json.JsonException)
             return ("Invalid release data · " + action,
@@ -144,33 +144,33 @@ public partial class MainWindow : Window
         if (_checkingUpdates || _running) return;
         _checkingUpdates = true;
         CheckUpdatesMenuItem.IsEnabled = false;
-        SetUpdateStatus("Checking updates…", "Contacting GitHub for " releases.");
+        SetUpdateStatus("Checking updates…", "Contacting GitHub for ControlLogix Toolbox preview releases.");
         bool downloading = false;
         try
         {
             var update = await ReleaseUpdater.FindUpdateAsync();
             if (update is null)
             {
-                SetUpdateStatus(ReleaseUpdater.InstalledTag + " · Up to date", "GitHub was reached. No newer " release was found.");
+                SetUpdateStatus(ReleaseUpdater.InstalledTag + " · Up to date",
+                    "GitHub was reached. No newer preview release was found.");
                 if (showNoUpdate)
-                    System.Windows.MessageBox.Show("You're running the latest published Logix Toolbox " release.",
+                    System.Windows.MessageBox.Show("You're running the newest available ControlLogix Toolbox preview.",
                         "No update available", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
 
-            SetUpdateStatus(update.Tag + " available", "A newer " installer is published on GitHub.");
+            SetUpdateStatus(update.Tag + " available", "A newer preview installer is published on GitHub.");
             if (_running) return;
             var decision = System.Windows.MessageBox.Show(
-                "Logix Toolbox " " + update.Tag + " is available.\n\n" +
-                "Download the installer from the official GitHub Release, verify its SHA-256 checksum, " +
-                "then run the installer?\n\n" +
-                "The app will close after the installer starts. " +
-                "Your existing Rockwell SDK installation and local integration worker will not be deliberately removed.",
-                "Update Logix Toolbox ", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+                "ControlLogix Toolbox " + update.Tag + " is available.\\n\\n" +
+                "Download from GitHub Releases, check its SHA-256 checksum and launch the installer?\\n\\n" +
+                "The app will close once the installer starts.",
+                "Update ControlLogix Toolbox", MessageBoxButton.YesNo,
+                MessageBoxImage.Question, MessageBoxResult.No);
             if (decision != MessageBoxResult.Yes) return;
 
             downloading = true;
-            SetUpdateStatus("Downloading update…", "Downloading and checking the SHA-256 of the " installer.");
+            SetUpdateStatus("Downloading update…", "Downloading and checking the installer SHA-256.");
             var installer = await ReleaseUpdater.DownloadVerifiedInstallerAsync(update);
             if (_running)
             {
@@ -186,8 +186,8 @@ public partial class MainWindow : Window
             SetUpdateStatus(status, explanation, warning: true);
             if (showNoUpdate)
                 System.Windows.MessageBox.Show(explanation +
-                    "\n\nInstalled version: " + UpdateChannel.ReleaseTag +
-                    "\n\nManual downloads: " + GithubReleases,
+                    "\\n\\nInstalled version: " + UpdateChannel.ReleaseTag +
+                    "\\n\\nManual downloads: " + GithubReleases,
                     "Could not check for updates", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally
