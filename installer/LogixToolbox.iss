@@ -3,34 +3,22 @@
 #endif
 
 #ifndef AppVersion
-  #define AppVersion "0.4.1"
+  #define AppVersion "0.6.0"
 #endif
-#ifndef Channel
-  #define Channel "stable"
-#endif
-
-#if Channel == "beta"
-  #define ChannelAppId "{{C3F48A17-6E2B-46DE-94E2-3A14C46EF7A1}"
-  #define ChannelAppName "Logix Toolbox Beta"
-  #define ChannelFolder "Logix Toolbox Beta"
-  #define ChannelWorkerFolder "LogixToolbox-Beta"
-  #define ChannelInstaller "LogixToolbox-Beta-Setup-win-x64"
-#else
-  #define ChannelAppId "{{A2D4D98C-9E09-493A-81FB-6E11FBB51F52}"
-  #define ChannelAppName "Logix Toolbox"
-  #define ChannelFolder "Logix Toolbox"
-  #define ChannelWorkerFolder "LogixToolbox"
-  #define ChannelInstaller "LogixToolbox-Setup-win-x64"
-#endif
+#define ChannelAppId "{{A2D4D98C-9E09-493A-81FB-6E11FBB51F52}"
+#define ChannelAppName "ControlLogix Toolbox"
+#define ChannelFolder "ControlLogix Toolbox"
+#define ChannelWorkerFolder "LogixToolbox"
+#define ChannelInstaller "ControlLogixToolbox-Setup-win-x64"
 
 [Setup]
 AppId={#ChannelAppId}
 AppName={#ChannelAppName}
 AppVersion={#AppVersion}
-AppPublisher=Logix Toolbox contributors
+AppPublisher=ControlLogix Toolbox contributors
 DefaultDirName={localappdata}\Programs\{#ChannelFolder}
 DefaultGroupName={#ChannelAppName}
-UninstallDisplayIcon={app}\LogixToolbox.exe
+UninstallDisplayIcon={app}\ControlLogixToolbox.exe
 OutputDir={#SourceDir}\installer
 OutputBaseFilename={#ChannelInstaller}
 Compression=lzma2
@@ -47,14 +35,14 @@ RestartApplications=yes
 Source: "{#SourceDir}\app\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\{#ChannelAppName}"; Filename: "{app}\LogixToolbox.exe"
-Name: "{autodesktop}\{#ChannelAppName}"; Filename: "{app}\LogixToolbox.exe"; Tasks: desktopicon
+Name: "{autoprograms}\{#ChannelAppName}"; Filename: "{app}\ControlLogixToolbox.exe"
+Name: "{autodesktop}\{#ChannelAppName}"; Filename: "{app}\ControlLogixToolbox.exe"; Tasks: desktopicon
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"
 
 [Run]
-Filename: "{app}\LogixToolbox.exe"; Description: "Launch Logix Toolbox"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\ControlLogixToolbox.exe"; Description: "Launch ControlLogix Toolbox"; Flags: nowait postinstall skipifsilent
 
 [Code]
 // Optional SDK prerequisites are shown, but are NOT install blockers:
@@ -105,13 +93,13 @@ begin
   PrereqLabel.AutoSize := False;
   PrereqLabel.WordWrap := True;
   Text := 'Windows x64: supported by this installer' + #13#10 +
-          '.NET runtime: bundled inside Logix Toolbox (no separate install)' + #13#10 + #13#10 +
+          '.NET runtime: bundled inside ControlLogix Toolbox (no separate install)' + #13#10 + #13#10 +
           '.NET 10 SDK: ' + OptionalStatus(SdkFound) + #13#10 +
           'Rockwell Logix Designer SDK files: ' + OptionalStatus(PackagesFound) + #13#10 +
           'Local ACD conversion worker: ' + OptionalStatus(WorkerFound) + #13#10 + #13#10 +
           'You can continue without these optional items and use Extract/Build L5X.' + #13#10 +
           'For ACD conversion, install a compatible licensed Rockwell SDK and .NET 10 SDK, ' +
-          'then open Logix Toolbox > Convert ACD to L5X > Configure Rockwell SDK integration.' + #13#10 + #13#10 +
+          'then open ControlLogix Toolbox > Convert ACD to L5X > Configure Rockwell SDK integration.' + #13#10 + #13#10 +
           'These checks look for installed files only; they do not verify SDK licensing ' +
           'or project/firmware compatibility.';
   PrereqLabel.Caption := Text;
