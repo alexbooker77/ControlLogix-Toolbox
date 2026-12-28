@@ -458,7 +458,10 @@ public partial class MainWindow : Window
         CompatibilityCheck.IsEnabled = !running;
         VerifyAfterBuildCheck.IsEnabled = !running;
         VerificationReferencePath.IsEnabled = !running;
-        OpenReportButton.IsEnabled = !running && _lastValidationReport is not null && File.Exists(_lastValidationReport);
+        bool reportAvailable = !running && _lastValidationReport is not null &&
+            File.Exists(_lastValidationReport);
+        OpenReportButton.Visibility = reportAvailable ? Visibility.Visible : Visibility.Collapsed;
+        OpenReportButton.IsEnabled = reportAvailable;
         OrganizerCopyButton.IsEnabled = !running && IsOrganizer && _organizerPreviewReady;
         if (running) StatusText.Text = "Working…";
     }
