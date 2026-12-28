@@ -41,7 +41,7 @@ internal static class ReleaseUpdater
     {
         core = new Version(0, 0, 0);
         sequence = 0;
-        var m = Regex.Match(tag, @"^v(\\d+)\\.(\\d+)\\.(\\d+)-preview\\.(\\d+)$",
+        var m = Regex.Match(tag, @"^v(\d+)\.(\d+)\.(\d+)-preview\.(\d+)$",
             RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
         if (!m.Success) return false;
         if (!Version.TryParse(m.Groups[1].Value + "." + m.Groups[2].Value + "." +
@@ -116,7 +116,7 @@ internal static class ReleaseUpdater
     public static async Task<string> DownloadVerifiedInstallerAsync(
         UpdateInfo update, CancellationToken token = default)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "LogixToolbox-" +
+        var directory = Path.Combine(Path.GetTempPath(), "ControlLogixToolbox-" +
             "Update-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         var destination = Path.Combine(directory, SetupName);
