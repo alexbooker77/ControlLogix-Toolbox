@@ -9,8 +9,7 @@ on:
       - 'src/L5xploderLib/**'
       - 'installer/**'
       - '.github/workflows/build-logix-toolbox-installer.yml'
-      - '.github/workflows/publish-beta.yml'
-      - '.github/workflows/promote-beta-to-stable.yml'
+      - '.github/workflows/publish-preview.yml'
 
 permissions:
   contents: read
@@ -38,6 +37,11 @@ jobs:
         run: |
           dotnet publish src/LogixToolbox.Engine/LogixToolbox.Engine.csproj -c Release -r win-x64 --self-contained true --no-restore -p:PublishSingleFile=true -p:PublishTrimmed=false -o dist/app/engine
           dotnet publish src/LogixToolbox.Desktop/LogixToolbox.Desktop.csproj -c Release -r win-x64 --self-contained true --no-restore -p:PublishSingleFile=true -p:PublishTrimmed=false -o dist/app
+      - name: Smoke test PLC backup organizer
+        shell: pwsh
+        run: |
+          & ./scripts/Test-BackupOrganizer.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Package local SDK setup sources (not Rockwell binaries)
         shell: pwsh
         run: |
@@ -57,18 +61,10 @@ jobs:
         run: |
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DSourceDir=${{ github.workspace }}\dist" "installer\LogixToolbox.iss"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Compile separate Beta installer definition
-        shell: pwsh
-        run: |
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DSourceDir=${{ github.workspace }}\dist" "/DChannel=beta" "/DAppVersion=0.5.0-beta.0" "installer\LogixToolbox.iss"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (-not (Test-Path dist/installer/LogixToolbox-Beta-Setup-win-x64.exe)) {
-            throw "Beta installer was not generated."
-          }
       - name: Upload installer for download
         uses: actions/upload-artifact@v4
         with:
-          name: LogixToolbox-Setup-win-x64
-          path: dist/installer/LogixToolbox-Setup-win-x64.exe
+          name: ControlLogixToolbox-Setup-win-x64
+          path: dist/installer/ControlLogixToolbox-Setup-win-x64.exe
           if-no-files-found: error
           retention-days: 30

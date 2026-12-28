@@ -2,6 +2,9 @@ using L5xploderLib;
 using L5xploderLib.Services;
 using LogixToolbox.Engine;
 
+if (args.Length == 4 && (args[0] == "organize-preview" || args[0] == "organize-copy"))
+    return BackupOrganizer.Run(args[0], args[1], args[2], args[3]);
+
 if (args.Length == 5 && args[0] == "validate-built")
     return RoundTripValidator.Run(args[1], args[2], args[4], args[3]);
 

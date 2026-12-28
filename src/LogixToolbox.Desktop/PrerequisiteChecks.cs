@@ -77,7 +77,7 @@ internal static class PrerequisiteChecks
         var sdkVersions = InstalledDotNetSdkVersions().Distinct().OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
         var rockwellVersions = RockwellPackageVersions().Distinct().OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
 
-        return "Logix Toolbox .NET runtime: " + Environment.Version + " (bundled with the app)\n" +
+        return "ControlLogix Toolbox .NET runtime: " + Environment.Version + " (bundled with the app)\n" +
                ".NET 10 SDK installed: " + (sdkVersions.Length == 0 ? "not detected" : string.Join(", ", sdkVersions)) + "\n" +
                "Rockwell Logix Designer C# SDK client package: " +
                    (rockwellVersions.Length == 0 ? "not detected" : string.Join(", ", rockwellVersions)) + "\n" +

@@ -1,4 +1,7 @@
 using System.Diagnostics;
+using System.Net;
+using System.Net.Http;
+using System.Windows.Media;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -13,14 +16,77 @@ public partial class MainWindow : Window
     private bool _running;
     private bool _checkingUpdates;
     private string? _lastValidationReport;
+    private bool _organizerPreviewReady;
+    private bool _organizerCopyRequested;
 
     public MainWindow()
     {
         InitializeComponent();
-        Title = "Logix Toolbox " + UpdateChannel.DisplayName;
-        UpdateStatusText.Text = UpdateChannel.DisplayName + " · " + UpdateChannel.ReleaseTag;
+        Title = "ControlLogix Toolbox";
+        SetUpdateStatus(UpdateChannel.ReleaseTag, "Installed version. GitHub update check has not completed.");
         UpdateSdkStatus();
         ContentRendered += async (_, _) => await CheckForUpdatesCoreAsync(showNoUpdate: false);
+    }
+
+    private const string GithubReleases =
+        "https://github.com/alexbooker77/ra-logix-designer-vcs-custom-tools/releases";
+
+    private static void OpenReleasePage(string url)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show("Could not open GitHub in your browser: " + ex.Message +
+                "\\n\\nYou can visit " + GithubReleases + " manually.",
+                "Open downloads", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void OpenDownloads(object sender, RoutedEventArgs e) =>
+        OpenReleasePage(GithubReleases);
+
+    private void SetUpdateStatus(string message, string explanation, bool warning = false)
+    {
+        UpdateStatusText.Text = message;
+        UpdateStatusText.ToolTip = "ControlLogix Toolbox " + ReleaseUpdater.InstalledTag +
+            "\\n" + explanation;
+        UpdateStatusText.Foreground = warning
+            ? new SolidColorBrush(System.Windows.Media.Color.FromRgb(157, 83, 9))
+            : new SolidColorBrush(System.Windows.Media.Color.FromRgb(86, 101, 121));
+    }
+
+    private static (string status, string explanation) ExplainUpdateError(Exception ex, bool downloading)
+    {
+        var action = downloading ? "download failed" : "not checked";
+        if (ex is TaskCanceledException || ex is OperationCanceledException)
+            return ("Connection timed out · " + action,
+                "The request to GitHub took too long. Check internet connectivity, VPN or firewall, then try Tools → Check for updates.");
+
+        if (ex is HttpRequestException http)
+        {
+            if (http.StatusCode == HttpStatusCode.Forbidden ||
+                http.StatusCode == HttpStatusCode.TooManyRequests)
+                return ("GitHub access limited · " + action,
+                    "GitHub returned an access or rate-limit error (HTTP " + (int)http.StatusCode.Value +
+                    "). Try again later or check your network's GitHub access.");
+            if (http.StatusCode is { } status)
+                return ("GitHub HTTP " + (int)status + " · " + action,
+                    "GitHub responded with HTTP " + (int)status +
+                    ". The application cannot confirm a newer version.");
+            return ("GitHub unreachable · " + action,
+                "ControlLogix Toolbox could not connect to GitHub. Wi-Fi, internet access, DNS, a proxy, VPN, or a firewall might be the cause. The installed version still works offline.");
+        }
+        if (ex is System.Text.Json.JsonException)
+            return ("Invalid release data · " + action,
+                "GitHub responded with release information that could not be parsed. No update was installed.");
+        if (ex is InvalidOperationException)
+            return ("Verification issue · " + action,
+                ex.Message + " The application did not install an unverified update.");
+        return ("Update error · " + action,
+            ex.GetType().Name + ": " + ex.Message);
     }
 
     private void CopyLog(object sender, RoutedEventArgs e)
@@ -78,35 +144,37 @@ public partial class MainWindow : Window
         if (_checkingUpdates || _running) return;
         _checkingUpdates = true;
         CheckUpdatesMenuItem.IsEnabled = false;
-        UpdateStatusText.Text = "Checking GitHub Releases...";
+        SetUpdateStatus("Checking updates…", "Contacting GitHub for ControlLogix Toolbox preview releases.");
+        bool downloading = false;
         try
         {
             var update = await ReleaseUpdater.FindUpdateAsync();
             if (update is null)
             {
-                UpdateStatusText.Text = UpdateChannel.DisplayName + " · " + ReleaseUpdater.InstalledTag + " (up to date)";
+                SetUpdateStatus(ReleaseUpdater.InstalledTag + " · Up to date",
+                    "GitHub was reached. No newer preview release was found.");
                 if (showNoUpdate)
-                    System.Windows.MessageBox.Show("You're running the latest published Logix Toolbox " + UpdateChannel.DisplayName + " release.",
+                    System.Windows.MessageBox.Show("You're running the newest available ControlLogix Toolbox preview.",
                         "No update available", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
 
-            UpdateStatusText.Text = UpdateChannel.DisplayName + " update " + update.Tag + " available";
+            SetUpdateStatus(update.Tag + " available", "A newer preview installer is published on GitHub.");
             if (_running) return;
             var decision = System.Windows.MessageBox.Show(
-                "Logix Toolbox " + UpdateChannel.DisplayName + " " + update.Tag + " is available.\n\n" +
-                "Download the installer from the official GitHub Release, verify its SHA-256 checksum, " +
-                "then run the installer?\n\n" +
-                "The app will close after the installer starts. " +
-                "Your existing Rockwell SDK installation and local integration worker will not be deliberately removed.",
-                "Update Logix Toolbox " + UpdateChannel.DisplayName, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+                "ControlLogix Toolbox " + update.Tag + " is available.\\n\\n" +
+                "Download from GitHub Releases, check its SHA-256 checksum and launch the installer?\\n\\n" +
+                "The app will close once the installer starts.",
+                "Update ControlLogix Toolbox", MessageBoxButton.YesNo,
+                MessageBoxImage.Question, MessageBoxResult.No);
             if (decision != MessageBoxResult.Yes) return;
 
-            UpdateStatusText.Text = "Downloading and verifying update...";
+            downloading = true;
+            SetUpdateStatus("Downloading update…", "Downloading and checking the installer SHA-256.");
             var installer = await ReleaseUpdater.DownloadVerifiedInstallerAsync(update);
             if (_running)
             {
-                UpdateStatusText.Text = "Close the active operation before applying the update.";
+                SetUpdateStatus("Close active operation", "Finish or cancel the current operation before updating.", warning: true);
                 return;
             }
             ReleaseUpdater.LaunchInstaller(installer);
@@ -114,11 +182,13 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            UpdateStatusText.Text = "Update check/download failed";
+            var (status, explanation) = ExplainUpdateError(ex, downloading);
+            SetUpdateStatus(status, explanation, warning: true);
             if (showNoUpdate)
-                System.Windows.MessageBox.Show(ex.Message +
-                    "\n\nYou can still download manually from the repository Releases page.",
-                    "Update unavailable", MessageBoxButton.OK, MessageBoxImage.Warning);
+                System.Windows.MessageBox.Show(explanation +
+                    "\\n\\nInstalled version: " + UpdateChannel.ReleaseTag +
+                    "\\n\\nManual downloads: " + GithubReleases,
+                    "Could not check for updates", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally
         {
@@ -144,6 +214,56 @@ public partial class MainWindow : Window
     }
 
     private bool IsValidate => OperationBox.SelectedIndex == 3;
+    private bool IsOrganizer => OperationBox.SelectedIndex == 4;
+
+    private void OrganizerInputChanged(object sender, TextChangedEventArgs e)
+    {
+        _organizerPreviewReady = false;
+        if (OrganizerCopyButton is not null) OrganizerCopyButton.IsEnabled = false;
+    }
+
+    private void OrganizerDragOver(object sender, System.Windows.DragEventArgs e)
+    {
+        e.Effects = IsOrganizer && !_running &&
+            e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop)
+            ? System.Windows.DragDropEffects.Copy : System.Windows.DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void OrganizerDrop(object sender, System.Windows.DragEventArgs e)
+    {
+        if (!IsOrganizer || _running ||
+            !e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop)) return;
+        if (e.Data.GetData(System.Windows.DataFormats.FileDrop) is string[] paths &&
+            paths.Length == 1 && (Directory.Exists(paths[0]) || File.Exists(paths[0])))
+        {
+            InputPath.Text = paths[0];
+            e.Handled = true;
+        }
+    }
+
+    private void BrowseSourceFolder(object sender, RoutedEventArgs e)
+    {
+        using var dialog = new Forms.FolderBrowserDialog();
+        if (Directory.Exists(InputPath.Text)) dialog.SelectedPath = InputPath.Text;
+        if (dialog.ShowDialog() == Forms.DialogResult.OK) InputPath.Text = dialog.SelectedPath;
+    }
+
+    private void CopyOrganizer(object sender, RoutedEventArgs e)
+    {
+        if (!IsOrganizer || !_organizerPreviewReady || _running) return;
+        var confirm = System.Windows.MessageBox.Show(
+            "Create organized COPIES beneath the selected destination and site?\\n\\n" +
+            "Your original source files will remain unchanged. " +
+            "If an existing destination contains different content, copying stops instead of overwriting it.\\n\\n" +
+            "Review the generated preview report first.",
+            "Copy proposed PLC backup structure", MessageBoxButton.YesNo,
+            MessageBoxImage.Question, MessageBoxResult.No);
+        if (confirm != MessageBoxResult.Yes) return;
+        _organizerCopyRequested = true;
+        RunOperation(sender, e);
+    }
+
 
     private static string SdkSetupScript =>
         Path.Combine(AppContext.BaseDirectory, "sdk-setup", "Install-LocalSdkWorker.ps1");
@@ -175,8 +295,7 @@ public partial class MainWindow : Window
             start.ArgumentList.Add("RemoteSigned");
             start.ArgumentList.Add("-File");
             start.ArgumentList.Add(SdkSetupScript);
-            start.ArgumentList.Add("-Channel");
-            start.ArgumentList.Add(UpdateChannel.Name);
+
             Process.Start(start);
             SdkStatusText.Text = "SDK setup window launched. When setup completes, restart Logix Toolbox.";
         }
@@ -217,12 +336,16 @@ public partial class MainWindow : Window
     {
         if (InputLabel is null || OutputLabel is null || OperationHint is null
             || CompatibilityCheck is null || SdkStatusText is null || SdkSetupPanel is null) return;
-        InputLabel.Text = IsExplode || IsValidate ? "Original L5X file" :
+        InputLabel.Text = IsOrganizer ? "Backup folder, ZIP archive, or PLC file" :
+            IsExplode || IsValidate ? "Original L5X file" :
             IsImplode ? "Source exploded folder" : "Source ACD project";
-        OutputLabel.Text = IsValidate ? "Exploded project folder to validate" :
+        OutputLabel.Text = IsOrganizer ? "Destination parent folder (existing)" :
+            IsValidate ? "Exploded project folder to validate" :
             IsExplode ? "New destination folder" :
             IsAcdToL5x ? "Output folder (L5X named after source ACD)" : "New destination L5X file";
-        OperationHint.Text = IsValidate
+        OperationHint.Text = IsOrganizer
+            ? "Index .ACD/.L5X/.L5K backups by site and estimated PLC/date. Preview first, then optionally copy into organized folders."
+            : IsValidate
             ? "Rebuild L5X in a temporary folder and compare all exported XML structure and content against the original. ACD/Studio 5000 verification remains separate."
             : IsExplode
                 ? "Break an L5X export into Git-friendly files. Compatibility bypass requires explicit confirmation."
@@ -230,6 +353,13 @@ public partial class MainWindow : Window
                     ? "Reassemble a previously extracted folder into an L5X file."
                     : "Export ACD via the locally installed Rockwell SDK. Older v20-v30 projects may need an explicit upgrade of a COPY to v31+.";
         CompatibilityCheck.Visibility = IsExplode ? Visibility.Visible : Visibility.Collapsed;
+        BackupOrganizerPanel.Visibility = IsOrganizer ? Visibility.Visible : Visibility.Collapsed;
+        BrowseSourceFolderButton.Visibility = IsOrganizer ? Visibility.Visible : Visibility.Collapsed;
+        OrganizerCopyButton.Visibility = IsOrganizer ? Visibility.Visible : Visibility.Collapsed;
+        OrganizerCopyButton.IsEnabled = false;
+        _organizerPreviewReady = false;
+        _organizerCopyRequested = false;
+        RunButton.Content = IsOrganizer ? "Preview organization" : "Run operation";
         CompatibilityCheck.IsChecked = false;
         SdkSetupPanel.Visibility = IsAcdToL5x ? Visibility.Visible : Visibility.Collapsed;
         ValidationReportPanel.Visibility = IsValidate ? Visibility.Visible : Visibility.Collapsed;
@@ -245,6 +375,15 @@ public partial class MainWindow : Window
 
     private void BrowseInput(object sender, RoutedEventArgs e)
     {
+        if (IsOrganizer)
+        {
+            var chooser = new Microsoft.Win32.OpenFileDialog
+            {
+                Filter = "PLC backups or ZIP (*.ACD;*.L5X;*.L5K;*.zip)|*.ACD;*.L5X;*.L5K;*.zip|All files (*.*)|*.*"
+            };
+            if (chooser.ShowDialog() == true) InputPath.Text = chooser.FileName;
+            return;
+        }
         if (IsImplode)
         {
             using var folderDialog = new Forms.FolderBrowserDialog();
@@ -273,7 +412,7 @@ public partial class MainWindow : Window
 
     private void BrowseOutput(object sender, RoutedEventArgs e)
     {
-        if (IsExplode || IsAcdToL5x || IsValidate)
+        if (IsExplode || IsAcdToL5x || IsValidate || IsOrganizer)
         {
             using var dialog = new Forms.FolderBrowserDialog();
             if (Directory.Exists(OutputPath.Text)) dialog.SelectedPath = OutputPath.Text;
@@ -320,6 +459,7 @@ public partial class MainWindow : Window
         VerifyAfterBuildCheck.IsEnabled = !running;
         VerificationReferencePath.IsEnabled = !running;
         OpenReportButton.IsEnabled = !running && _lastValidationReport is not null && File.Exists(_lastValidationReport);
+        OrganizerCopyButton.IsEnabled = !running && IsOrganizer && _organizerPreviewReady;
         if (running) StatusText.Text = "Working…";
     }
 
@@ -332,7 +472,20 @@ public partial class MainWindow : Window
         {
             input = Path.GetFullPath(InputPath.Text.Trim().Trim('"'));
             output = Path.GetFullPath(OutputPath.Text.Trim().Trim('"'));
-            if (IsExplode)
+            if (IsOrganizer)
+            {
+                if (!File.Exists(input) && !Directory.Exists(input))
+                    throw new InvalidOperationException("Choose a backup directory, ZIP archive or PLC project file.");
+                if (!Directory.Exists(output))
+                    throw new InvalidOperationException("Choose an existing destination parent folder.");
+                if (string.IsNullOrWhiteSpace(SiteNameBox.Text))
+                    throw new InvalidOperationException("Enter a site name such as Garden City or Cass City.");
+                if (!Directory.Exists(input) &&
+                    !new[] { ".zip", ".acd", ".l5x", ".l5k" }
+                        .Contains(Path.GetExtension(input), StringComparer.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Choose a folder, ZIP archive, ACD, L5X or L5K file.");
+            }
+            else if (IsExplode)
             {
                 if (!File.Exists(input) || !Path.GetExtension(input).Equals(".L5X", StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("Choose an existing .L5X source file.");
@@ -422,10 +575,14 @@ public partial class MainWindow : Window
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
-        start.ArgumentList.Add(IsAcdToL5x ? "acd2l5x" : IsValidate ? "validate" : IsExplode ? "explode" : "implode");
+        bool organizerCopy = IsOrganizer && _organizerCopyRequested;
+        _organizerCopyRequested = false;
+        start.ArgumentList.Add(IsOrganizer ? (organizerCopy ? "organize-copy" : "organize-preview") :
+            IsAcdToL5x ? "acd2l5x" : IsValidate ? "validate" : IsExplode ? "explode" : "implode");
         start.ArgumentList.Add(input);
         start.ArgumentList.Add(output);
         if (IsValidate) start.ArgumentList.Add(Path.GetFullPath(ReportPath.Text.Trim().Trim('"')));
+        if (IsOrganizer) start.ArgumentList.Add(SiteNameBox.Text.Trim());
         if (IsExplode && CompatibilityCheck.IsChecked == true)
             start.ArgumentList.Add("--allow-missing-dependencies");
 
@@ -436,6 +593,12 @@ public partial class MainWindow : Window
         OpenReportButton.IsEnabled = false;
 
         LogBox.Clear();
+        if (IsOrganizer)
+        {
+            Log(organizerCopy ? "Copying the reviewed organization proposal..." :
+                "Generating proposed folder structure; no PLC files will be copied...");
+            _lastValidationReport = null;
+        }
         if (IsImplode)
             Log(verifyAfterBuild ? "Verification enabled: benchmark both rebuild and comparison." :
                 "Verification disabled: benchmarking rebuild only.");
@@ -446,19 +609,25 @@ public partial class MainWindow : Window
             Log("Validation report: " + _lastValidationReport);
         }
         if (IsAcdToL5x) Log("Export file: " + output);
-        Log("Starting " + (IsValidate ? "L5X round-trip validation" : IsExplode ? "extract" : IsImplode ? "build" : "ACD to L5X SDK conversion") + "...");
+        Log("Starting " + (IsOrganizer ? "PLC backup organization" : IsValidate ? "L5X round-trip validation" : IsExplode ? "extract" : IsImplode ? "build" : "ACD to L5X SDK conversion") + "...");
         SetRunning(true);
         bool dependencyError = false;
         bool conversionSucceeded = false;
         try
         {
+            string? organizationReport = null;
             var rebuildTimer = Stopwatch.StartNew();
             using var process = new Process { StartInfo = start };
             _process = process;
             if (!process.Start()) throw new InvalidOperationException("Failed to start the conversion worker.");
             var stdout = Task.Run(async () =>
             {
-                while (await process.StandardOutput.ReadLineAsync() is { } line) Log(line);
+                while (await process.StandardOutput.ReadLineAsync() is { } line)
+                {
+                    if (IsOrganizer && line.StartsWith("Organization report: ", StringComparison.Ordinal))
+                        organizationReport = line["Organization report: ".Length..];
+                    Log(line);
+                }
             });
             var stderr = Task.Run(async () =>
             {
@@ -523,12 +692,20 @@ public partial class MainWindow : Window
                 else
                     Log("Rebuild completed, but verification could not finish.");
             }
+            if (IsOrganizer && result == 0)
+            {
+                _lastValidationReport = organizationReport;
+                _organizerPreviewReady = true;
+                Log(organizerCopy ? "Organized backups copied. Originals remain untouched." :
+                    "Preview generated. Review the report, then choose Copy proposed folders.");
+            }
             conversionSucceeded = result == 0;
             Log(result == 0
                 ? (IsValidate ? "L5X XML round-trip MATCH. Studio 5000 and ACD checks not run." :
                     verifyAfterBuild ? "Build + verification completed." : "Completed successfully.")
                 : result == 3 && (IsValidate || verifyAfterBuild) ? "Verification found L5X differences — review the report." : $"Operation failed (exit code {result}).");
-            StatusText.Text = result == 0 ? (IsValidate || verifyAfterBuild ? "L5X match — review report" : "Completed") :
+            StatusText.Text = result == 0 ? (IsOrganizer ? (organizerCopy ? "Backup copies created" : "Preview ready") :
+                IsValidate || verifyAfterBuild ? "L5X match — review report" : "Completed") :
                 result == 3 && (IsValidate || verifyAfterBuild) ? "Differences found" : "Failed";
         }
         catch (Exception ex)

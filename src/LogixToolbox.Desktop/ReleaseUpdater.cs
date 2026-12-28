@@ -12,69 +12,61 @@ namespace LogixToolbox.Desktop;
 // prereleases. Never switch channels automatically.
 internal static class ReleaseUpdater
 {
+    // Keep the original repo slug while a GitHub rename is pending. GitHub
+    // redirects the old URL after renaming; accept the new asset path too.
     private const string Repository = "alexbooker77/ra-logix-designer-vcs-custom-tools";
+    private const string RenamedRepository = "alexbooker77/control-logix-toolbox";
     private const string ChecksumName = "SHA256SUMS.txt";
+    private const string SetupName = "ControlLogixToolbox-Setup-win-x64.exe";
     private const long MaximumInstallerSize = 250L * 1024 * 1024;
-    private static string SetupName => UpdateChannel.IsBeta
-        ? "LogixToolbox-Beta-Setup-win-x64.exe" : "LogixToolbox-Setup-win-x64.exe";
-    private static readonly Uri StableUri =
-        new("https://api.github.com/repos/" + Repository + "/releases/latest");
-    private static readonly Uri BetaUri =
+    private static readonly Uri ReleasesUri =
         new("https://api.github.com/repos/" + Repository + "/releases?per_page=100");
 
     public sealed record UpdateInfo(string Tag, Uri InstallerUrl, Uri ChecksumUrl);
 
-    private static HttpClient CreateClient()
+    private static HttpClient CreateClient(bool checking = false)
     {
-        var client = new HttpClient { Timeout = TimeSpan.FromMinutes(8) };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("LogixToolbox-Windows-Updater");
+        var client = new HttpClient
+        {
+            Timeout = checking ? TimeSpan.FromSeconds(20) : TimeSpan.FromMinutes(8)
+        };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("ControlLogixToolbox-Windows-Updater");
         client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         return client;
     }
 
     public static string InstalledTag => UpdateChannel.ReleaseTag;
 
-    private static bool TryBetaVersion(string tag, out Version core, out int sequence)
+    private static bool TryPreviewVersion(string tag, out Version core, out int sequence)
     {
         core = new Version(0, 0, 0);
         sequence = 0;
-        var m = Regex.Match(tag, @"^v(\d+)\.(\d+)\.(\d+)-beta\.(\d+)$",
+        var m = Regex.Match(tag, @"^v(\d+)\.(\d+)\.(\d+)-preview\.(\d+)$",
             RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
         if (!m.Success) return false;
         if (!Version.TryParse(m.Groups[1].Value + "." + m.Groups[2].Value + "." +
-                m.Groups[3].Value, out var parsed) || parsed is null ||
+            m.Groups[3].Value, out var parsed) || parsed is null ||
             !int.TryParse(m.Groups[4].Value, out sequence)) return false;
         core = parsed;
         return true;
     }
 
-    private static bool IsNewer(string candidateTag, string currentTag)
+    private static bool IsNewer(string candidateTag)
     {
-        if (UpdateChannel.IsBeta)
-        {
-            if (!TryBetaVersion(candidateTag, out var candidate, out var candidateSeq))
-                return false;
-            if (!TryBetaVersion(currentTag, out var current, out var currentSeq))
-                return true;
-            var comparison = candidate.CompareTo(current);
-            return comparison > 0 || (comparison == 0 && candidateSeq > currentSeq);
-        }
-
-        if (!Regex.IsMatch(candidateTag, @"^v\d+\.\d+\.\d+$"))
+        if (!TryPreviewVersion(candidateTag, out var candidate, out var candidateSeq))
             return false;
-        if (!Version.TryParse(candidateTag[1..], out var candidateStable)) return false;
-        if (!Version.TryParse(currentTag.TrimStart('v'), out var currentStable))
-            currentStable = Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0, 0);
-        return candidateStable > currentStable;
+        if (!TryPreviewVersion(InstalledTag, out var installed, out var installedSeq))
+            return true;
+        var comparison = candidate.CompareTo(installed);
+        return comparison > 0 || (comparison == 0 && candidateSeq > installedSeq);
     }
 
     private static UpdateInfo? ReadRelease(JsonElement root)
     {
-        if (root.GetProperty("draft").GetBoolean()) return null;
-        if (root.GetProperty("prerelease").GetBoolean() != UpdateChannel.IsBeta) return null;
-
+        if (root.GetProperty("draft").GetBoolean() ||
+            !root.GetProperty("prerelease").GetBoolean()) return null;
         var tag = root.GetProperty("tag_name").GetString() ?? "";
-        if (!IsNewer(tag, InstalledTag)) return null;
+        if (!IsNewer(tag)) return null;
 
         Uri? installer = null;
         Uri? checksum = null;
@@ -84,8 +76,11 @@ internal static class ReleaseUpdater
             var raw = asset.GetProperty("browser_download_url").GetString();
             if (!Uri.TryCreate(raw, UriKind.Absolute, out var uri) ||
                 uri.Scheme != Uri.UriSchemeHttps || uri.Host != "github.com") continue;
-            var expected = "/" + Repository + "/releases/download/" + tag + "/" + name;
-            if (!string.Equals(uri.AbsolutePath, expected, StringComparison.Ordinal)) continue;
+            bool pathMatches = new[] { Repository, RenamedRepository }.Any(repo =>
+                string.Equals(uri.AbsolutePath,
+                    "/" + repo + "/releases/download/" + tag + "/" + name,
+                    StringComparison.OrdinalIgnoreCase));
+            if (!pathMatches) continue;
             if (name == SetupName) installer = uri;
             if (name == ChecksumName) checksum = uri;
         }
@@ -95,30 +90,24 @@ internal static class ReleaseUpdater
 
     public static async Task<UpdateInfo?> FindUpdateAsync(CancellationToken token = default)
     {
-        using var client = CreateClient();
-        using var response = await client.GetAsync(UpdateChannel.IsBeta ? BetaUri : StableUri, token);
+        using var client = CreateClient(checking: true);
+        using var response = await client.GetAsync(ReleasesUri, token);
         response.EnsureSuccessStatusCode();
         using var json = JsonDocument.Parse(await response.Content.ReadAsStreamAsync(token));
-
-        if (!UpdateChannel.IsBeta)
-            return ReadRelease(json.RootElement);
-
-        // The GitHub API orders releases by creation date, not by prerelease
-        // sequence. Always select the numerically highest eligible beta.
         UpdateInfo? best = null;
         Version bestCore = new(0, 0, 0);
-        var bestSeq = -1;
+        int bestSeq = -1;
         foreach (var item in json.RootElement.EnumerateArray())
         {
-            var release = ReadRelease(item);
-            if (release is null ||
-                !TryBetaVersion(release.Tag, out var core, out var seq)) continue;
+            var update = ReadRelease(item);
+            if (update is null || !TryPreviewVersion(update.Tag, out var core, out var sequence))
+                continue;
             var cmp = core.CompareTo(bestCore);
-            if (best is null || cmp > 0 || (cmp == 0 && seq > bestSeq))
+            if (best is null || cmp > 0 || (cmp == 0 && sequence > bestSeq))
             {
-                best = release;
+                best = update;
                 bestCore = core;
-                bestSeq = seq;
+                bestSeq = sequence;
             }
         }
         return best;
@@ -127,8 +116,8 @@ internal static class ReleaseUpdater
     public static async Task<string> DownloadVerifiedInstallerAsync(
         UpdateInfo update, CancellationToken token = default)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "LogixToolbox-" +
-            UpdateChannel.DisplayName + "-Update-" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Combine(Path.GetTempPath(), "ControlLogixToolbox-" +
+            "Update-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         var destination = Path.Combine(directory, SetupName);
         try
