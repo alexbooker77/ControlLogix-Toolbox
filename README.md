@@ -1,232 +1,36 @@
-# ra-logix-designer-vcs-custom-tools
+# ControlLogix Toolbox
 
-## Logix Toolbox — Windows desktop installer
+**ControlLogix Toolbox** is a Windows application for automation engineers working with Studio 5000 / Logix controller projects. It helps organize PLC backups, extract and rebuild L5X files, and check reconstructed projects.
 
-This fork also includes **Logix Toolbox**, a GUI for extracting and rebuilding L5X files without requiring users to work with the command line.
+> **Early-access engineering software.** Features are still being tested. Verify rebuilt controller projects in compatible Studio 5000 Logix Designer software before using them on machinery. The installer is unsigned.
 
-**[Download the latest Windows installer from Releases](https://github.com/alexbooker77/ra-logix-designer-vcs-custom-tools/releases/latest)**
+## Download
 
-After a release is published, open **Releases** on the right side of the repository page, select the latest release, and download `LogixToolbox-Setup-win-x64.exe` under **Assets**. Run the installer. No Git, Visual Studio, or .NET SDK is needed for end users.
+**[Get the latest Windows installer](https://github.com/alexbooker77/ra-logix-designer-vcs-custom-tools/releases)**
 
-> The installer is currently unsigned, may trigger Windows SmartScreen, and must be tested on representative L5X projects. Verify reconstructed projects in Studio 5000 before use. ACD conversion is not included in this desktop MVP.
+Open the newest **ControlLogix Toolbox** prerelease and select `ControlLogixToolbox-Setup-win-x64.exe` under **Assets**. Run it on a 64-bit Windows PC.
 
-**Maintainer — publish a new release:** On the repository's **Actions** tab, open **Build Windows installer** → **Run workflow**, select the `main` branch, tick **Publish the built installer under GitHub Releases**, enter a new version such as `v0.1.0`, and run it. The workflow builds the installer and creates the GitHub release with the setup executable attached. The release option only works from `main` after the workflow changes are merged; regular PR builds still upload temporary Actions artifacts.
+There is **one installer and one update track**, with no separate Beta and Stable editions. New early-access builds appear on GitHub Releases, and the application can install updates through **Tools → Check for updates**. Ordinary L5X operations don't require Git, Visual Studio, or an additional .NET SDK.
 
-Full desktop documentation: [LogixToolbox.Desktop README](src/LogixToolbox.Desktop/README.md).
+## What it does
 
----
+- **Organize PLC backups by site.** Scan folders, ZIP backups, ACD files, L5X exports, or L5K files. Preview suggested `Site / PLC / Year / Date` folders, review the report and CSV inventory, then optionally copy originals into the proposed structure.
+- **Extract L5X projects.** Split L5X exports into structured files and folders for easier review and version control.
+- **Rebuild L5X projects.** Reassemble extracted files into an L5X export, with an optional round-trip comparison and performance timing.
+- **Validate L5X round-trips.** Compare the original export with a rebuilt version, reporting component counts, file hashes, and differences.
+- **Convert ACD to L5X (optional).** Uses a separately configured licensed Rockwell Logix Designer SDK worker, subject to installed version and project compatibility.
+- **Check prerequisites and updates.** View installed .NET 10, Rockwell SDK client package, and SDK worker versions, and check for newer app builds.
 
+## Important limitations
 
-A collection of .NET 10.0 command-line utilities and libraries for working with Rockwell Automation Studio 
-5000 `.L5X` project files.
+Backup organizer PLC identities inferred from ACD filenames are **estimates**. The organizer reads controller names from suitable L5X exports, but does not decode binary ACDs. File dates may reflect copying rather than the date logic changed.
 
-The `l5xplode` command enables you to "explode" (decompose) `.L5X` files into a structured directory of XML and text files, 
-making them easier to version, diff, and review in source control systems like Git. You can also "implode" (recompose) the directory 
-structure back into a valid `.L5X` file.
+A successful L5X comparison does **not** mean a reconstructed ACD passed Studio 5000 verification or that logic has been functionally validated. Protected AOIs and older revisions may need additional checks. Never assume machine behavior is safe based only on exported XML.
 
-The `l5xgit` command contains everything l5xplode does but also additional commands to assist with importing/exporting ACD
-files to/from a more git-appropriate format, and even commit / diff those changes.
+The licensed Rockwell SDK is **not bundled** and is required only for optional ACD conversion.
 
-## Features
+## About the project
 
-- **Explode** `.L5X` files into a logical folder structure of XML and structured text files.
-- **Implode** a folder structure back into a single `.L5X` file.
-- **Convert** between `.L5X` and `.ACD` (binary project) formats (requires Studio 5000 Logix Designer and SDK libraries).
-- **Git integration**: Commit, diff, and restore project files using Git-friendly workflows.
-- **Custom serialization**: Allows for adding custom serialization formats and options.
-- **Cross-platform**: Runs on Windows and Linux (limited features) with .NET 10.0.
+ControlLogix Toolbox builds on open-source L5X explode/rebuild tooling originating from Rockwell Automation's Logix Designer version-control utilities. This is an independent engineering utility, not an official Rockwell Automation product.
 
-### Prerequisites
-
-- [.NET 10.0 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
-- Studio 5000 Logix Designer and the Logix Designer SDK for `.ACD` file operations
-
-### Build
-
-Clone the repository and build:
-
-```sh
-git clone https://github.com/RockwellAutomation/ra-logix-designer-vcs-custom-tools.git
-cd ra-logix-designer-vcs-custom-tools
-dotnet build -c Release
-```
-
-### Usage
-
-There are two command-line tools with built-in help for commands provided.  l5xgit-exclusive commands may only function on Windows.
-Some commands may be available in both utilities.
-
-```sh
-l5xplode -h
-l5xgit -h
-```
-
-#### Common Commands
-
-- **Explode an L5X file:**
-  ```sh
-  l5xplode explode --l5x path/to/project.L5X --dir path/to/output/dir
-  ```
-
-- **Implode a directory back to L5X:**
-  ```sh
-  l5xplode implode --dir path/to/output/dir --l5x path/to/project.L5X
-  ```
-
-- **Convert L5X to ACD:**
-  ```sh
-  l5xgit l5x2acd --l5x path/to/project.L5X --acd path/to/project.ACD
-  ```
-
-- **Commit exploded project to Git:**
-  ```sh
-  l5xgit commit --acd path/to/project.ACD
-  ```
-
-- **Show diff with previous commit:**
-  ```sh
-  l5xgit difftool --acd path/to/project.ACD
-  ```
-
-- **Restore from Git:**
-  ```sh
-  l5xgit restoreacd --acd path/to/project.ACD
-  ```
-
-## Dependency Check and `--unsafe-skip-dependency-check`
-
-When an L5X file contains encrypted/encoded Add-On Instructions (AOIs) and was exported
-without the `Dependencies` export option, the tools will refuse to explode it because
-dependency ordering cannot be guaranteed for encoded AOIs. If you need to proceed anyway,
-pass `--unsafe-skip-dependency-check` to bypass this check:
-
-```sh
-l5xplode explode --l5x path/to/project.L5X --dir path/to/output/dir --unsafe-skip-dependency-check
-l5xgit commit --acd path/to/project.ACD --unsafe-skip-dependency-check
-```
-
-> **Note:** This flag is **not needed** if the L5X was exported via the **Logix Designer SDK 2.2+**
-> (which always includes dependency metadata), or if the project contains **no encrypted/encoded AOIs**.
-
-> **Warning:** Using this flag without proper dependency information means code merges may produce an L5X
-> with incorrect AOI ordering, potentially causing import errors in Logix Designer.
->
-> Even with this flag set, a best-effort attempt is made to preserve dependency ordering of AOIs,
-> so in cases where no manual merging / removal / addition of AOIs is taking place outside
-> of this tool, skipping this check should not cause import errors after the implode operation.
-
-## Exploded Schema Version
-
-The exploded directory layout has had a schema version attribute added. Every explode now stamps a `schema_version` into
-`RSLogix5000Content/export-options.yaml`, and that stamp determines which versions of these tools can safely implode the directory again.
-
-The rules are:
-
-- This tool can implode a directory stamped at **its own version or older**.
-- This tool **refuses** to implode a directory stamped **newer** than it understands, rather than
-  silently producing a potentially incomplete `.L5X`.
-- Re-exploding an older directory with a newer tool **upgrades** the stamp. You are prompted to
-  confirm first, since the upgrade makes the directory unreadable to older tools. Use `--force`
-  to accept without prompting.
-
-> **Recommendation:** Standardize on a single version of these tools across everyone who shares a
-> repository, and coordinate upgrading all users at the same time.
-
-If a teammate pushes a directory produced by a newer tool, you will see:
-
-```
-The exploded directory '...' was created using schema version 3, but the version of this tool you
-are running only supports up to version 2. Imploding it may produce an incorrect L5X.
-Update to a matching version of this tool.
-```
-
-The fix is to upgrade your copy of the tool to match — the exploded content itself is fine.
-
-Directories exploded before schema stamping was introduced are treated as version 1 and still
-implode.  However early versions of this tool lack any schema version check, and may produce
-inconsistent results if asked to implode a newer exploded schema.
-
-## Integration with Logix Designer
-
-Some level of integration with Logix Designer can be achieved by using Custom Tools xml which is produced during the build
-configured to point to the build output path.
-
-`artifacts\bin\release\Assets\CustomToolsMenu.xml` can be copied to: `C:\Program Files (x86)\Rockwell Software\RSLogix 5000\Common\CustomToolsMenu.xml`
-to install the custom tools globally within Logix Designer.
-
-A script is provided which self-elevates to Administrator and performs the copy:
-
-```powershell
-.\Install-CustomToolsMenu.ps1
-```
-
-
-## Testing
-
-End-to-end tests are written in PowerShell using [Pester](https://pester.dev/) and live under the `e2e_tests/` directory.
-Tests are organized into subdirectories by tool (`l5xplode/` and `l5xgit/`).
-
-### Prerequisites
-
-- **Pester 5.7.1+** — install with: `Install-Module Pester -RequiredVersion 5.7.1 -Scope CurrentUser`
-- **Logix Designer V38** or newer
-- **Logix Designer SDK 2.2** or higher
-- Build the solution first: `dotnet build -c Release`
-
-### Running Tests
-
-Run all tests for a tool subdirectory:
-
-```powershell
-Import-Module Pester -RequiredVersion 5.7.1 -Force
-Invoke-Pester -Path .\e2e_tests\l5xplode\*.Tests.ps1 -Output Detailed
-Invoke-Pester -Path .\e2e_tests\l5xgit\*.Tests.ps1 -Output Detailed
-```
-
-Run all tests across both tools:
-
-```powershell
-Invoke-Pester -Path .\e2e_tests\l5xplode.Tests.ps1, .\e2e_tests\l5xgit.Tests.ps1 -Output Detailed
-```
-
-### Debug Mode
-
-Each test file accepts a `-Debug` switch that prints every tool invocation, its stdout/stderr,
-exit codes, and pauses on assertion failures so you can inspect temp directories.
-
-Run all l5xgit tests with debug output:
-
-```powershell
-Get-ChildItem e2e_tests\l5xgit *.ps1 | ForEach-Object { & $_.FullName -Debug }
-```
-
-> **Note:** The SDK-dependent tests (tagged `SDK`) such as `CommitRestore.roundtrip.Tests.ps1`
-> require the Logix Designer SDK to be installed and will fail on machines without it.
-
-## Project Structure
-
-- `L5xploderLib/` – Library for exploding/imploding and serialization logic
-- `L5xGitLib/` - Library for interacting with git repos.
-- `L5xCommands/` – Command-line interface and command implementations
-- `l5xgit/` – CLI executable exposing commands defined in L5xCommands
-- `l5xplode/` – CLI executable exposing subset of commands defined in L5xCommands
-
-## Limitations
-- Source-protected content is non-human readable in XML the encoded content mutates with
-  each export causing files in git to change when no source changes were made.
-- If the project does not verify / export without error, it cannot be converted
-  to L5X from ACD and vice-versa.
-- Output formats may change and may not function in future versions
-- Encoded content can cause problems with dependency resolution and AOI ordering.
-  To minimize issues, either avoid encoded content in the L5X, or use Logix Designer
-  V38 or newer with the LD SDK 2.2 or higher for exporting to L5X.  Exports through
-  The Logix Designer GUI will not contain all of the dependency relationship metadata
-  that the SDK provides, and may not preserve proper AOI ordering, potentially causing
-  dependency resolution issues on reimport.
-
-## Contributing
-We are not accepting contributions at this time.
-
-## License
-Permission to modify and redistribute is granted under the terms of the MIT License.  
-See the [LICENSE](LICENSE) file for the full license.
+See the [MIT License](LICENSE).
