@@ -63,32 +63,32 @@ public partial class MainWindow : Window
 
     private static (string status, string explanation) ExplainUpdateError(Exception ex, bool downloading)
     {
-        var action = downloading ? "Download not completed" : "Update status not checked";
+        var action = downloading ? "download failed" : "not checked";
         if (ex is TaskCanceledException || ex is OperationCanceledException)
-            return ("Connection timed out — " + action,
+            return ("Connection timed out · " + action,
                 "The request to GitHub took too long. Check internet connectivity, VPN or firewall, then try Tools → Check for updates.");
 
         if (ex is HttpRequestException http)
         {
             if (http.StatusCode == HttpStatusCode.Forbidden ||
                 http.StatusCode == HttpStatusCode.TooManyRequests)
-                return ("GitHub request limited — " + action,
+                return ("GitHub access limited · " + action,
                     "GitHub returned an access or rate-limit error (HTTP " + (int)http.StatusCode.Value +
                     "). Try again later or check your network's GitHub access.");
             if (http.StatusCode is { } status)
-                return ("GitHub HTTP " + (int)status + " — " + action,
+                return ("GitHub HTTP " + (int)status + " · " + action,
                     "GitHub responded with HTTP " + (int)status +
                     ". The application cannot confirm a newer version.");
-            return ("Network / GitHub unreachable — " + action,
+            return ("GitHub unreachable · " + action,
                 "Logix Toolbox could not connect to GitHub. Wi-Fi, internet access, DNS, a proxy, VPN, or a firewall might be the cause. The installed version still works offline.");
         }
         if (ex is System.Text.Json.JsonException)
-            return ("Invalid release response — " + action,
+            return ("Invalid release data · " + action,
                 "GitHub responded with release information that could not be parsed. No update was installed.");
         if (ex is InvalidOperationException)
-            return ("Update verification issue — " + action,
+            return ("Verification issue · " + action,
                 ex.Message + " The application did not install an unverified update.");
-        return ("Update check failed — " + action,
+        return ("Update error · " + action,
             ex.GetType().Name + ": " + ex.Message);
     }
 
