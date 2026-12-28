@@ -1,4 +1,7 @@
 using System.Diagnostics;
+using System.Net;
+using System.Net.Http;
+using System.Windows.Media;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -20,9 +23,73 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Title = "Logix Toolbox " + UpdateChannel.DisplayName;
-        UpdateStatusText.Text = UpdateChannel.DisplayName + " · " + UpdateChannel.ReleaseTag;
+        SetUpdateStatus(UpdateChannel.ReleaseTag, "Installed version. GitHub update check has not completed.");
         UpdateSdkStatus();
         ContentRendered += async (_, _) => await CheckForUpdatesCoreAsync(showNoUpdate: false);
+    }
+
+    private const string GithubReleases =
+        "https://github.com/alexbooker77/ra-logix-designer-vcs-custom-tools/releases";
+
+    private static void OpenReleasePage(string url)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show("Could not open GitHub in your browser: " + ex.Message +
+                "\\n\\nYou can visit " + GithubReleases + " manually.",
+                "Open downloads", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void OpenBetaDownloads(object sender, RoutedEventArgs e) =>
+        OpenReleasePage(GithubReleases);
+
+    private void OpenStableDownloads(object sender, RoutedEventArgs e) =>
+        OpenReleasePage(GithubReleases + "/latest");
+
+    private void SetUpdateStatus(string message, string explanation, bool warning = false)
+    {
+        UpdateStatusText.Text = UpdateChannel.DisplayName + " · " + message;
+        UpdateStatusText.ToolTip = UpdateChannel.DisplayName + " " + ReleaseUpdater.InstalledTag +
+            "\\n" + explanation;
+        UpdateStatusText.Foreground = warning
+            ? new SolidColorBrush(Color.FromRgb(157, 83, 9))
+            : new SolidColorBrush(Color.FromRgb(86, 101, 121));
+    }
+
+    private static (string status, string explanation) ExplainUpdateError(Exception ex, bool downloading)
+    {
+        var action = downloading ? "Download not completed" : "Update status not checked";
+        if (ex is TaskCanceledException || ex is OperationCanceledException)
+            return ("Connection timed out — " + action,
+                "The request to GitHub took too long. Check internet connectivity, VPN or firewall, then try Tools → Check for updates.");
+
+        if (ex is HttpRequestException http)
+        {
+            if (http.StatusCode == HttpStatusCode.Forbidden ||
+                http.StatusCode == HttpStatusCode.TooManyRequests)
+                return ("GitHub request limited — " + action,
+                    "GitHub returned an access or rate-limit error (HTTP " + (int)http.StatusCode.Value +
+                    "). Try again later or check your network's GitHub access.");
+            if (http.StatusCode is { } status)
+                return ("GitHub HTTP " + (int)status + " — " + action,
+                    "GitHub responded with HTTP " + (int)status +
+                    ". The application cannot confirm a newer version.");
+            return ("Network / GitHub unreachable — " + action,
+                "Logix Toolbox could not connect to GitHub. Wi-Fi, internet access, DNS, a proxy, VPN, or a firewall might be the cause. The installed version still works offline.");
+        }
+        if (ex is System.Text.Json.JsonException)
+            return ("Invalid release response — " + action,
+                "GitHub responded with release information that could not be parsed. No update was installed.");
+        if (ex is InvalidOperationException)
+            return ("Update verification issue — " + action,
+                ex.Message + " The application did not install an unverified update.");
+        return ("Update check failed — " + action,
+            ex.GetType().Name + ": " + ex.Message);
     }
 
     private void CopyLog(object sender, RoutedEventArgs e)
@@ -80,20 +147,21 @@ public partial class MainWindow : Window
         if (_checkingUpdates || _running) return;
         _checkingUpdates = true;
         CheckUpdatesMenuItem.IsEnabled = false;
-        UpdateStatusText.Text = "Checking GitHub Releases...";
+        SetUpdateStatus("Checking updates…", "Contacting GitHub for " + UpdateChannel.DisplayName + " releases.");
+        bool downloading = false;
         try
         {
             var update = await ReleaseUpdater.FindUpdateAsync();
             if (update is null)
             {
-                UpdateStatusText.Text = UpdateChannel.DisplayName + " · " + ReleaseUpdater.InstalledTag + " (up to date)";
+                SetUpdateStatus(ReleaseUpdater.InstalledTag + " · Up to date", "GitHub was reached. No newer " + UpdateChannel.DisplayName + " release was found.");
                 if (showNoUpdate)
                     System.Windows.MessageBox.Show("You're running the latest published Logix Toolbox " + UpdateChannel.DisplayName + " release.",
                         "No update available", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
 
-            UpdateStatusText.Text = UpdateChannel.DisplayName + " update " + update.Tag + " available";
+            SetUpdateStatus(update.Tag + " available", "A newer " + UpdateChannel.DisplayName + " installer is published on GitHub.");
             if (_running) return;
             var decision = System.Windows.MessageBox.Show(
                 "Logix Toolbox " + UpdateChannel.DisplayName + " " + update.Tag + " is available.\n\n" +
@@ -104,11 +172,12 @@ public partial class MainWindow : Window
                 "Update Logix Toolbox " + UpdateChannel.DisplayName, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
             if (decision != MessageBoxResult.Yes) return;
 
-            UpdateStatusText.Text = "Downloading and verifying update...";
+            downloading = true;
+            SetUpdateStatus("Downloading update…", "Downloading and checking the SHA-256 of the " + UpdateChannel.DisplayName + " installer.");
             var installer = await ReleaseUpdater.DownloadVerifiedInstallerAsync(update);
             if (_running)
             {
-                UpdateStatusText.Text = "Close the active operation before applying the update.";
+                SetUpdateStatus("Close active operation", "Finish or cancel the current operation before updating.", warning: true);
                 return;
             }
             ReleaseUpdater.LaunchInstaller(installer);
